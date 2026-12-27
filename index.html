@@ -348,4 +348,461 @@
     let activeReplay = null; // { id, name, points: [] }
     let replayIdx = 0;
 
-    function loadState()
+        function loadState() {
+      try {
+        const raw = localStorage.getItem(STORE_KEY);
+        if (!raw) return structuredClone(defaultState);
+        const parsed = JSON.parse(raw);
+        return {
+          settings: { ...defaultState.settings, ...(parsed.settings || {}) },
+          zones: Array.isArray(parsed.zones) ? parsed.zones : [],
+          tippers: parsed.tippers || {}
+        };
+      } catch (e) {
+        return structuredClone(defaultState);
+      }
+    }
+
+    function saveState() {
+      try {
+        localStorage.setItem(STORE_KEY, JSON.stringify(state));
+      } catch (e) {
+        console.warn('Storage full or blocked', e);
+      }
+    }
+
+    // ---------- Map Setup ----------
+    const map = L.map('map', { zoomControl: false }).setView([15.14, 78.15], 13);
+    const satLayer = L.tileLayer(
+      'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
+      { maxZoom: 19, attribution: 'Esri Satellite' }
+    ).addTo(map);
+    const roadLayer = L.tileLayer(
+      'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',
+      { maxZoom: 19, attribution: 'OpenStreetMap' }
+    );
+
+    // ---------- Core Clean Distance & Speed Engine ----------
+    function toKmh(rawSpeed) {
+      const val = Number(rawSpeed) || 0;
+      if (state.settings.speedUnit === 'knots') return val * 1.852;
+      if (state.settings.speedUnit === 'ms') return val * 3.6;
+      return val;
+    }
+
+    function haversineKm(lat1, lon1, lat2, lon2) {
+      const R = 6371;
+      const dLat = (lat2 - lat1) * Math.PI / 180;
+      const dLon = (lon2 - lon1) * Math.PI / 180;
+      const a =
+        Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+        Math.cos(lat1 * Math.PI / 180) *
+          Math.cos(lat2 * Math.PI / 180) *
+          Math.sin(dLon / 2) *
+          Math.sin(dLon / 2);
+      return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+    }
+
+    // Single source of truth for BOTH Live Card and Replay
+    function computeCleanStats(rawPoints) {
+      const shiftStart = Number(state.settings.shiftStartTs) || 0;
+      const minMoveKm = (Number(state.settings.minMoveMeters) || 5) / 1000;
+      const maxValidKmh = Number(state.settings.maxValidKmh) || 80;
+
+      if (!Array.isArray(rawPoints) || rawPoints.length === 0) {
+        return { points: [], totalKm: 0, avgKmh: 0, currentKmh: 0, idleSec: 0, lastTs: 0, last: null };
+      }
+
+      // Filter to current shift & sort oldest -> newest
+      const filtered = rawPoints
+        .map(p => ({
+          lat: Number(p.lat ?? p.latitude),
+          lon: Number(p.lon ?? p.longitude),
+          speed: Number(p.speed) || 0,
+          ts: typeof p.ts === 'number' ? p.ts : new Date(p.ts || p.fixTime || p.time).getTime()
+        }))
+        .filter(p => !isNaN(p.lat) && !isNaN(p.lon) && !isNaN(p.ts) && p.ts >= shiftStart)
+        .sort((a, b) => a.ts - b.ts);
+
+      if (filtered.length === 0) {
+        return { points: [], totalKm: 0, avgKmh: 0, currentKmh: 0, idleSec: 0, lastTs: 0, last: null };
+      }
+
+      const cleanPoints = [{ ...filtered[0], cumKm: 0, speedKmh: toKmh(filtered[0].speed) }];
+      let totalKm = 0;
+      let movingSec = 0;
+      let idleSec = 0;
+
+      for (let i = 1; i < filtered.length; i++) {
+        const prev = cleanPoints[cleanPoints.length - 1];
+        const curr = filtered[i];
+        const dtSec = (curr.ts - prev.ts) / 1000;
+        if (dtSec <= 0) continue;
+
+        const dKm = haversineKm(prev.lat, prev.lon, curr.lat, curr.lon);
+        const impliedKmh = (dKm / dtSec) * 3600;
+
+        // Ignore GPS teleport jumps (> maxValidKmh or > 200 m in < 5 s)
+        if (impliedKmh > maxValidKmh || (dKm > 0.2 && dtSec < 5)) continue;
+
+        const speedKmh = toKmh(curr.speed);
+        // Ignore tiny stationary GPS jitter
+        if (dKm >= minMoveKm && (speedKmh >= 2 || impliedKmh >= 2)) {
+          totalKm += dKm;
+          movingSec += dtSec;
+        } else {
+          idleSec += dtSec;
+        }
+
+        cleanPoints.push({
+          ...curr,
+          cumKm: Number(totalKm.toFixed(2)),
+          speedKmh: Number(speedKmh.toFixed(1))
+        });
+      }
+
+      const last = cleanPoints[cleanPoints.length - 1];
+      const avgKmh = movingSec > 0 ? totalKm / (movingSec / 3600) : 0;
+
+      return {
+        points: cleanPoints,
+        totalKm: Number(totalKm.toFixed(2)),
+        avgKmh: Number(avgKmh.toFixed(1)),
+        currentKmh: Number(last.speedKmh.toFixed(1)),
+        idleSec: Math.round(idleSec),
+        lastTs: last.ts,
+        last
+      };
+    }
+
+    // ---------- Helpers ----------
+    function fmtTime(ts) {
+      if (!ts) return '--:--:--';
+      return new Date(ts).toLocaleTimeString('en-IN', { hour12: true });
+    }
+
+    function fmtDuration(sec) {
+      const s = Math.max(0, Math.round(sec));
+      const h = Math.floor(s / 3600);
+      const m = Math.floor((s % 3600) / 60);
+      const r = s % 60;
+      if (h > 0) return `${h}h ${m}m`;
+      if (m > 0) return `${m}m ${r}s`;
+      return `${r}s`;
+    }
+
+    function getStatus(stats) {
+      if (!stats.last) return { cls: 'offline', label: 'NO DATA' };
+      const ageSec = (Date.now() - stats.lastTs) / 1000;
+      if (ageSec > (Number(state.settings.offlineSeconds) || 120)) {
+        return { cls: 'offline', label: 'OFFLINE' };
+      }
+      if (stats.currentKmh >= 2) return { cls: 'moving', label: 'MOVING' };
+      return { cls: 'stopped', label: 'STOPPED' };
+    }
+
+    // ---------- Render Zones ----------
+    function renderZones() {
+      Object.values(zoneCircles).forEach(c => map.removeLayer(c));
+      zoneCircles = {};
+      const list = document.getElementById('zoneList');
+      document.getElementById('zoneCount').textContent = state.zones.length;
+
+      if (state.zones.length === 0) {
+        list.innerHTML = `<div class="empty">No zones added yet. Tap <b>+ Zone</b> at the top to place one at the map center.</div>`;
+        return;
+      }
+
+      list.innerHTML = '';
+      state.zones.forEach((z, idx) => {
+        const color = z.type === 'loading' ? '#facc15' : z.type === 'crusher' ? '#38bdf8' : '#22c55e';
+        const circle = L.circle([z.lat, z.lon], {
+          radius: z.radius,
+          color,
+          fillColor: color,
+          fillOpacity: 0.16,
+          weight: 2
+        }).addTo(map).bindPopup(`<b>${z.name}</b><br>${z.type.toUpperCase()} (${z.radius}m)`);
+        zoneCircles[idx] = circle;
+
+        const el = document.createElement('div');
+        el.className = 'card';
+        el.innerHTML = `
+          <div class="card-head">
+            <div>
+              <div class="unit-name">${z.name}</div>
+              <div class="unit-sub">${z.type.toUpperCase()} • ${z.radius}m radius</div>
+            </div>
+            <button class="btn btn-danger" data-del-zone="${idx}">Delete</button>
+          </div>
+        `;
+        list.appendChild(el);
+      });
+
+      list.querySelectorAll('[data-del-zone]').forEach(btn => {
+        btn.onclick = () => {
+          state.zones.splice(Number(btn.dataset.delZone), 1);
+          saveState();
+          renderZones();
+        };
+      });
+    }
+
+    // ---------- Render Tippers ----------
+    function renderTippers() {
+      const filter = (document.getElementById('searchInput').value || '').trim().toLowerCase();
+      const ids = Object.keys(state.tippers);
+      document.getElementById('tipperCount').textContent = ids.length;
+      const list = document.getElementById('tipperList');
+
+      // Update live pill
+      const pill = document.getElementById('liveBadge');
+      if (paused) {
+        pill.className = 'live-pill paused';
+        pill.textContent = `⏸ Paused • ${fmtTime(Date.now())}`;
+      } else {
+        pill.className = 'live-pill';
+        pill.textContent = `● Live • ${fmtTime(Date.now())}`;
+      }
+
+      const shown = ids.filter(id => {
+        const t = state.tippers[id];
+        return !filter || id.toLowerCase().includes(filter) || (t.name || '').toLowerCase().includes(filter);
+      });
+
+      if (shown.length === 0) {
+        list.innerHTML = `<div class="empty">No tippers to show. Add your Firebase URL in <b>⚙ Settings</b> or check your filter.</div>`;
+        return;
+      }
+
+      list.innerHTML = '';
+      shown.forEach(id => {
+        const t = state.tippers[id];
+        const stats = computeCleanStats(t.rawPoints);
+        const st = getStatus(stats);
+
+        // Update map marker
+        if (stats.last) {
+          const popupHtml = `<b>${t.name || id}</b><br>ID: ${id}<br>${stats.totalKm} km • ${stats.currentKmh} km/h`;
+          if (markers[id]) {
+            markers[id].setLatLng([stats.last.lat, stats.last.lon]).setPopupContent(popupHtml);
+          } else {
+            markers[id] = L.marker([stats.last.lat, stats.last.lon]).addTo(map).bindPopup(popupHtml);
+          }
+        }
+
+        const card = document.createElement('div');
+        card.className = 'card';
+        card.innerHTML = `
+          <div class="card-head">
+            <div>
+              <div class="name-row">
+                <span class="unit-name">${t.name || id}</span>
+                <span class="badge ${st.cls}">${st.label}</span>
+              </div>
+              <div class="unit-sub">ID: ${id} • ${fmtTime(stats.lastTs)}</div>
+            </div>
+            <button class="btn btn-danger" data-del="${id}">Delete</button>
+          </div>
+          <div class="metrics">
+            <div class="metric">
+              <div class="metric-label">TOTAL DIST</div>
+              <div class="metric-val c-blue">${stats.totalKm.toFixed(2)} km</div>
+            </div>
+            <div class="metric">
+              <div class="metric-label">AVG SPEED</div>
+              <div class="metric-val c-green">${stats.avgKmh.toFixed(1)} km/h</div>
+            </div>
+            <div class="metric">
+              <div class="metric-label">IDLE</div>
+              <div class="metric-val c-yellow">${fmtDuration(stats.idleSec)}</div>
+            </div>
+          </div>
+          <div class="card-foot">
+            <div class="foot-info">Now: <b>${stats.currentKmh.toFixed(1)} km/h</b> • Pts: <b>${stats.points.length}</b></div>
+            <div class="foot-actions">
+              <button class="btn" data-map="${id}">Map</button>
+              <button class="btn btn-blue" data-replay="${id}">Replay</button>
+            </div>
+          </div>
+        `;
+        list.appendChild(card);
+      });
+
+      list.querySelectorAll('[data-del]').forEach(btn => {
+        btn.onclick = () => {
+          const id = btn.dataset.del;
+          delete state.tippers[id];
+          if (markers[id]) { map.removeLayer(markers[id]); delete markers[id]; }
+          saveState();
+          renderTippers();
+        };
+      });
+
+      list.querySelectorAll('[data-map]').forEach(btn => {
+        btn.onclick = () => {
+          const id = btn.dataset.map;
+          if (markers[id]) {
+            map.setView(markers[id].getLatLng(), 16);
+            markers[id].openPopup();
+          }
+        };
+      });
+
+      list.querySelectorAll('[data-replay]').forEach(btn => {
+        btn.onclick = () => startReplay(btn.dataset.replay);
+      });
+    }
+
+    // ---------- Replay (Uses EXACT Same Clean Stats) ----------
+    function startReplay(id) {
+      const t = state.tippers[id];
+      if (!t) return;
+      const stats = computeCleanStats(t.rawPoints);
+      if (stats.points.length < 2) {
+        alert('Not enough clean GPS points to replay yet.');
+        return;
+      }
+
+      stopReplay(false);
+      activeReplay = { id, name: t.name || id, points: stats.points };
+      replayIdx = 0;
+
+      const slider = document.getElementById('replaySlider');
+      slider.max = stats.points.length - 1;
+      slider.value = 0;
+
+      document.getElementById('replayTitle').textContent = `${activeReplay.name} Replay (${stats.points.length} pts)`;
+      document.getElementById('replayBar').classList.add('show');
+
+      const latlngs = stats.points.map(p => [p.lat, p.lon]);
+      replayPolyline = L.polyline(latlngs, { color: '#38bdf8', weight: 4 }).addTo(map);
+      map.fitBounds(replayPolyline.getBounds(), { padding: [30, 30] });
+
+      replayMarker = L.circleMarker(latlngs[0], {
+        radius: 7, color: '#ffffff', fillColor: '#22c55e', fillOpacity: 1, weight: 2
+      }).addTo(map);
+
+      updateReplayFrame();
+    }
+
+    function updateReplayFrame() {
+      if (!activeReplay || !activeReplay.points[replayIdx]) return;
+      const p = activeReplay.points[replayIdx];
+      document.getElementById('replayTime').textContent = fmtTime(p.ts);
+      document.getElementById('replayKm').textContent = `${p.cumKm.toFixed(2)} km`;
+      document.getElementById('replaySpeed').textContent = `${p.speedKmh.toFixed(1)} km/h`;
+      document.getElementById('replaySlider').value = replayIdx;
+      if (replayMarker) replayMarker.setLatLng([p.lat, p.lon]);
+    }
+
+    function stopReplay(hideBar = true) {
+      if (replayTimer) { clearInterval(replayTimer); replayTimer = null; }
+      document.getElementById('playPauseReplayBtn').textContent = '▶ Play';
+      if (hideBar) {
+        document.getElementById('replayBar').classList.remove('show');
+        if (replayPolyline) { map.removeLayer(replayPolyline); replayPolyline = null; }
+        if (replayMarker) { map.removeLayer(replayMarker); replayMarker = null; }
+        activeReplay = null;
+      }
+    }
+
+    // ---------- Firebase Fetch ----------
+    async function pollFirebase() {
+      if (paused) return;
+      const base = (state.settings.firebaseUrl || '').trim().replace(/\/+$/, '');
+      if (!base) return;
+      try {
+        const res = await fetch(`${base}/tippers.json`);
+        if (!res.ok) return;
+        const data = await res.json();
+        if (!data) return;
+
+        for (const [id, info] of Object.entries(data)) {
+          if (!state.tippers[id]) state.tippers[id] = { id, name: info.name || id, rawPoints: [] };
+          state.tippers[id].name = info.name || state.tippers[id].name;
+
+          const lat = Number(info.lat ?? info.latitude);
+          const lon = Number(info.lon ?? info.longitude);
+          const ts = Number(info.ts ?? info.timestamp) || Date.now();
+          const speed = Number(info.speed) || 0;
+
+          if (!isNaN(lat) && !isNaN(lon)) {
+            const arr = state.tippers[id].rawPoints;
+            if (!arr.length || arr[arr.length - 1].ts !== ts) {
+              arr.push({ lat, lon, speed, ts });
+            }
+          }
+        }
+        saveState();
+        renderTippers();
+      } catch (e) {
+        console.warn('Firebase poll error:', e);
+      }
+    }
+
+    // ---------- Wire Controls ----------
+    document.querySelectorAll('.tab').forEach(btn => {
+      btn.onclick = () => {
+        document.querySelectorAll('.tab').forEach(b => b.classList.remove('active'));
+        document.querySelectorAll('.panel').forEach(p => p.classList.remove('active'));
+        btn.classList.add('active');
+        document.getElementById(`tab-${btn.dataset.tab}`).classList.add('active');
+      };
+    });
+
+    document.getElementById('mapToggleBtn').onclick = () => {
+      if (mapMode === 'satellite') {
+        map.removeLayer(satLayer);
+        roadLayer.addTo(map);
+        mapMode = 'road';
+        document.getElementById('mapToggleBtn').textContent = '🗺 Road';
+      } else {
+        map.removeLayer(roadLayer);
+        satLayer.addTo(map);
+        mapMode = 'satellite';
+        document.getElementById('mapToggleBtn').textContent = '🛰 Satellite';
+      }
+    };
+
+    document.getElementById('soundBtn').onclick = () => {
+      state.settings.soundOn = !state.settings.soundOn;
+      document.getElementById('soundBtn').textContent = state.settings.soundOn ? '🔔 Sound ON' : '🔕 Sound OFF';
+      saveState();
+    };
+
+    document.getElementById('pauseBtn').onclick = () => {
+      paused = !paused;
+      document.getElementById('pauseBtn').textContent = paused ? '▶ Resume' : '⏸ Pause';
+      renderTippers();
+    };
+
+    document.getElementById('resetShiftBtn').onclick = () => {
+      if (!confirm('Reset distance, avg speed, and idle totals for ALL tippers from right now?')) return;
+      state.settings.shiftStartTs = Date.now();
+      saveState();
+      renderTippers();
+    };
+
+    document.getElementById('searchInput').oninput = renderTippers;
+
+    document.getElementById('fitMapBtn').onclick = () => {
+      const mList = Object.values(markers);
+      if (mList.length) map.fitBounds(L.featureGroup(mList).getBounds(), { padding: [30, 30] });
+    };
+
+    // Replay controls
+    document.getElementById('closeReplayBtn').onclick = () => stopReplay(true);
+    document.getElementById('replaySlider').oninput = (e) => {
+      replayIdx = Number(e.target.value);
+      updateReplayFrame();
+    };
+    document.getElementById('playPauseReplayBtn').onclick = () => {
+      if (!activeReplay) return;
+      if (replayTimer) {
+        clearInterval(replayTimer);
+        replayTimer = null;
+        document.getElementById('playPauseReplayBtn').textContent = '▶ Play';
+      } else {
+        const rate = Number(document.
+
