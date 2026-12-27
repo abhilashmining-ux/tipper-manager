@@ -1,751 +1,1083 @@
+```html
 <!DOCTYPE html>
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>Tipper Manager</title>
+  <title>Tipper Manager — Live Firebase Fleet Tracking</title>
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
   <style>
     :root {
-      --bg: #0f172a;
-      --panel: #1e293b;
-      --card: #162032;
-      --border: #334155;
-      --text: #f8fafc;
-      --muted: #94a3b8;
-      --blue: #38bdf8;
+      --bg: #0b1220;
+      --card: #121c30;
+      --card-2: #18253e;
+      --border: #243554;
+      --text: #eef3ff;
+      --muted: #93a4c3;
+      --accent: #38bdf8;
       --green: #22c55e;
-      --orange: #f59e0b;
+      --amber: #f59e0b;
       --red: #ef4444;
+      --slate: #64748b;
     }
-    * { box-sizing: border-box; margin: 0; padding: 0; font-family: system-ui, -apple-system, sans-serif; }
-    body { background: var(--bg); color: var(--text); min-height: 100vh; display: flex; flex-direction: column; }
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      padding-bottom: 40px;
+    }
     header {
-      background: #0b1120; padding: 10px 12px; border-bottom: 1px solid var(--border);
-      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px;
-    }
-    .brand { display: flex; align-items: center; gap: 10px; }
-    .brand-icon {
-      width: 36px; height: 36px; border-radius: 8px; background: #1e293b;
-      display: flex; align-items: center; justify-content: center; font-size: 20px; border: 1px solid var(--border);
-    }
-    .brand h1 { font-size: 16px; line-height: 1.1; }
-    .brand p { font-size: 11px; color: var(--muted); }
-    .live-pill {
-      background: rgba(34, 197, 94, 0.15); color: var(--green); border: 1px solid rgba(34, 197, 94, 0.4);
-      padding: 5px 10px; border-radius: 999px; font-size: 12px; font-weight: 600;
-    }
-    .controls-bar {
-      display: flex; flex-wrap: wrap; gap: 6px; padding: 8px 12px; background: #0b1120;
+      padding: 12px 14px 10px;
+      background: #0d1628;
       border-bottom: 1px solid var(--border);
+      position: sticky;
+      top: 0;
+      z-index: 1000;
     }
-    button, select, input {
-      background: var(--panel); color: var(--text); border: 1px solid var(--border);
-      border-radius: 8px; padding: 7px 11px; font-size: 13px; cursor: pointer;
+    .brand-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .logo {
+      width: 38px;
+      height: 38px;
+      border-radius: 10px;
+      background: #17233a;
+      border: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 20px;
+    }
+    h1 { margin: 0; font-size: 18px; line-height: 1.15; }
+    .subtitle { font-size: 11px; color: var(--muted); margin-top: 2px; }
+    .status-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      margin-top: 8px;
+      padding: 5px 11px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 600;
+      border: 1px solid rgba(34,197,94,0.45);
+      background: rgba(34,197,94,0.12);
+      color: #4ade80;
+    }
+    .status-pill.warn {
+      border-color: rgba(245,158,11,0.5);
+      background: rgba(245,158,11,0.12);
+      color: #fbbf24;
+    }
+    .status-pill.err {
+      border-color: rgba(239,68,68,0.55);
+      background: rgba(239,68,68,0.14);
+      color: #f87171;
+    }
+    .controls {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 7px;
+      padding: 10px 12px;
+    }
+    button, .btn {
+      background: var(--card-2);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 8px 12px;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
     }
     button:active { opacity: 0.85; }
-    .btn-primary { background: var(--blue); color: #0f172a; font-weight: 700; border-color: var(--blue); }
-    .btn-warn { border-color: var(--orange); color: var(--orange); }
-    .btn-danger { border-color: var(--red); color: var(--red); }
-    #mapWrap { position: relative; width: 100%; height: 42vh; min-height: 260px; background: #0b1220; }
-    #map { width: 100%; height: 100%; }
+    .btn-primary {
+      background: var(--accent);
+      color: #061320;
+      border-color: var(--accent);
+    }
+    .btn-amber { border-color: rgba(245,158,11,0.7); color: #fbbf24; }
+    .btn-danger { border-color: rgba(239,68,68,0.65); color: #f87171; background: rgba(239,68,68,0.08); }
+    .btn-sm { padding: 6px 10px; font-size: 12px; border-radius: 8px; }
+    #map {
+      width: 100%;
+      height: 360px;
+      border-top: 1px solid var(--border);
+      border-bottom: 1px solid var(--border);
+      background: #0f172a;
+    }
+    .replay-bar {
+      display: none;
+      background: #101b30;
+      border-bottom: 1px solid var(--border);
+      padding: 10px 12px;
+    }
+    .replay-bar.active { display: block; }
+    .replay-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+      margin-bottom: 6px;
+    }
+    .replay-bar input[type="range"] { width: 100%; accent-color: var(--accent); }
     .tabs {
-      display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; padding: 8px 12px;
-      background: #0b1120; border-top: 1px solid var(--border); border-bottom: 1px solid var(--border);
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px;
+      padding: 12px 12px 8px;
     }
-    .tab-btn { font-weight: 600; text-align: center; padding: 9px 6px; }
-    .tab-btn.active { background: var(--blue); color: #0f172a; border-color: var(--blue); }
-    .panel { padding: 10px 12px 24px; display: none; flex: 1; }
+    .tab.active {
+      background: var(--accent);
+      color: #051322;
+      border-color: var(--accent);
+    }
+    .panel { display: none; padding: 0 12px; }
     .panel.active { display: block; }
-    .search-row { display: flex; gap: 6px; margin-bottom: 10px; }
-    .search-row input { flex: 1; cursor: text; }
+    .filter-row {
+      display: flex;
+      gap: 8px;
+      margin-bottom: 10px;
+    }
+    input[type="text"], input[type="number"], input[type="url"], select {
+      width: 100%;
+      padding: 10px 12px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: #0c1526;
+      color: var(--text);
+      font-size: 14px;
+    }
     .card {
-      background: var(--card); border: 1px solid var(--border); border-radius: 12px;
-      padding: 12px; margin-bottom: 10px;
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 13px;
+      margin-bottom: 12px;
     }
-    .card-top { display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; }
-    .badge { padding: 2px 8px; border-radius: 999px; font-size: 11px; font-weight: 700; }
-    .b-run { background: rgba(34,197,94,0.2); color: var(--green); }
-    .b-idle { background: rgba(245,158,11,0.2); color: var(--orange); }
-    .b-stop { background: rgba(239,68,68,0.2); color: var(--red); }
-    .stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-top: 8px; }
-    .stat { background: #0f172a; padding: 6px 8px; border-radius: 8px; text-align: center; border: 1px solid var(--border); }
-    .stat span { display: block; font-size: 10px; color: var(--muted); }
-    .stat strong { font-size: 13px; }
-    .card-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
-    .card-actions button { font-size: 12px; padding: 5px 9px; }
-    .empty { text-align: center; color: var(--muted); padding: 24px 12px; font-size: 13px; }
-    .modal-bg {
-      position: fixed; inset: 0; background: rgba(0,0,0,0.75); display: none;
-      align-items: center; justify-content: center; z-index: 2000; padding: 14px;
+    .card-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 8px;
+      margin-bottom: 10px;
     }
-    .modal-bg.open { display: flex; }
+    .tipper-title { font-size: 17px; font-weight: 700; }
+    .tipper-sub { font-size: 12px; color: var(--muted); margin-top: 2px; }
+    .badge {
+      padding: 4px 10px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.3px;
+      white-space: nowrap;
+    }
+    .badge-moving { background: rgba(34,197,94,0.16); color: #4ade80; border: 1px solid rgba(34,197,94,0.5); }
+    .badge-idle { background: rgba(245,158,11,0.16); color: #fbbf24; border: 1px solid rgba(245,158,11,0.5); }
+    .badge-offline { background: rgba(239,68,68,0.16); color: #f87171; border: 1px solid rgba(239,68,68,0.5); }
+    .stats {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 7px;
+      margin-bottom: 10px;
+    }
+    .stat {
+      background: var(--bg);
+      border: 1px solid #1e2d48;
+      border-radius: 10px;
+      padding: 8px 6px;
+      text-align: center;
+    }
+    .stat-label { font-size: 10px; color: var(--muted); margin-bottom: 2px; }
+    .stat-val { font-size: 14px; font-weight: 700; }
+    .card-actions {
+      display: flex;
+      gap: 7px;
+      flex-wrap: wrap;
+    }
+    .empty {
+      text-align: center;
+      color: var(--muted);
+      padding: 24px 12px;
+      border: 1px dashed var(--border);
+      border-radius: 12px;
+      font-size: 13px;
+    }
+    .alert-banner {
+      display: none;
+      margin: 0 12px 8px;
+      padding: 9px 12px;
+      border-radius: 10px;
+      background: rgba(239,68,68,0.18);
+      border: 1px solid rgba(239,68,68,0.6);
+      color: #fecaca;
+      font-size: 12px;
+      font-weight: 600;
+    }
+    .alert-banner.show { display: block; }
+    /* Modal */
+    .modal-backdrop {
+      display: none;
+      position: fixed;
+      inset: 0;
+      background: rgba(2, 6, 23, 0.78);
+      z-index: 2000;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+    }
+    .modal-backdrop.open { display: flex; }
     .modal {
-      background: var(--panel); border: 1px solid var(--border); border-radius: 14px;
-      padding: 16px; width: 100%; max-width: 420px; max-height: 90vh; overflow-y: auto;
+      width: 100%;
+      max-width: 420px;
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 18px;
     }
-    .modal h3 { margin-bottom: 10px; font-size: 16px; }
-    .field { margin-bottom: 10px; }
+    .modal h2 { margin: 0 0 12px; font-size: 18px; }
+    .field { margin-bottom: 11px; }
     .field label { display: block; font-size: 12px; color: var(--muted); margin-bottom: 4px; }
-    .field input, .field select { width: 100%; cursor: text; }
-    .row { display: flex; gap: 8px; }
-    .row > * { flex: 1; }
-    #replayBar {
-      position: fixed; left: 10px; right: 10px; bottom: 10px; z-index: 1500;
-      background: #0b1120; border: 1px solid var(--blue); border-radius: 12px;
-      padding: 10px 12px; display: none; box-shadow: 0 8px 24px rgba(0,0,0,0.6);
+    .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    .modal-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 12px; }
+    .marker-badge {
+      background: #0b1220;
+      color: #fff;
+      border: 2px solid #22c55e;
+      border-radius: 999px;
+      padding: 2px 7px;
+      font-size: 11px;
+      font-weight: 700;
+      white-space: nowrap;
+      box-shadow: 0 2px 8px rgba(0,0,0,0.6);
     }
-    #replayBar.open { display: block; }
-    #replaySlider { width: 100%; margin: 8px 0; }
-    .replay-meta { font-size: 12px; color: var(--muted); display: flex; justify-content: space-between; }
+    .marker-badge.idle { border-color: #f59e0b; color: #fde68a; }
+    .marker-badge.offline { border-color: #ef4444; color: #fecaca; }
+    .zone-hint {
+      display: none;
+      background: rgba(245,158,11,0.16);
+      border-bottom: 1px solid rgba(245,158,11,0.5);
+      color: #fde68a;
+      padding: 8px 12px;
+      font-size: 12px;
+    }
+    .zone-hint.active { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
   </style>
 </head>
 <body>
-  <header>
+
+<header>
+  <div class="brand-row">
     <div class="brand">
-      <div class="brand-icon">🚛</div>
+      <div class="logo">🚛</div>
       <div>
         <h1>Tipper Manager</h1>
-        <p>Live GPS • Clean Distance • Avg Speed • Total Idle</p>
+        <div class="subtitle">Live Firebase GPS • Auto-Sync • Route Replay • Geofences</div>
       </div>
     </div>
-    <div class="live-pill" id="liveBadge">• Live • --:--:--</div>
-  </header>
-
-  <div class="controls-bar">
-    <button id="mapToggleBtn">🛰 Satellite</button>
-    <button id="addZoneBtn" class="btn-warn">+ Zone</button>
-    <button id="soundBtn">🔔 Sound ON</button>
-    <button id="pauseBtn">⏸ Pause</button>
-    <button id="settingsBtn">⚙ Settings</button>
-    <button id="resetShiftBtn">🔄 Reset Shift</button>
   </div>
+  <div id="connPill" class="status-pill warn">● Connecting to Firebase…</div>
+</header>
 
-  <div id="mapWrap"><div id="map"></div></div>
+<div class="controls">
+  <button id="layerBtn" onclick="toggleLayer()">🛰️ Satellite</button>
+  <button class="btn-amber" onclick="startZoneDraw()">+ Zone</button>
+  <button id="soundBtn" onclick="toggleSound()">🔔 Sound ON</button>
+  <button id="pauseBtn" onclick="togglePause()">⏸️ Pause</button>
+  <button onclick="openSettings()">⚙️ Settings</button>
+  <button onclick="resetShift()">🔄 Reset Shift</button>
+</div>
 
-  <div class="tabs">
-    <button class="tab-btn active" data-tab="tippers">Tippers (<span id="tipperCount">0</span>)</button>
-    <button class="tab-btn" data-tab="zones">Zones (<span id="zoneCount">0</span>)</button>
-    <button class="tab-btn" data-tab="backup">Backup / KML</button>
+<div id="alertBanner" class="alert-banner"></div>
+
+<div id="zoneHint" class="zone-hint">
+  <span id="zoneHintText">Tap map corners to draw zone (min 3 points).</span>
+  <div style="display:flex;gap:6px;">
+    <button class="btn-sm btn-primary" onclick="finishZoneDraw()">Save Zone</button>
+    <button class="btn-sm" onclick="cancelZoneDraw()">Cancel</button>
   </div>
+</div>
 
-  <div id="tab-tippers" class="panel active">
-    <div class="search-row">
-      <input id="searchInput" type="text" placeholder="Filter by Tipper ID or Name..." />
-      <button id="fitMapBtn">Fit Map</button>
-    </div>
-    <div style="margin-bottom:10px; display:flex; gap:6px;">
-      <button id="addTipperBtn" class="btn-primary" style="flex:1;">+ Add Tipper</button>
-    </div>
-    <div id="tipperList"></div>
+<div id="map"></div>
+
+<div id="replayBar" class="replay-bar">
+  <div class="replay-row">
+    <strong id="replayTitle" style="font-size:13px;">Route Replay</strong>
+    <button id="replayPlayBtn" class="btn-sm btn-primary" onclick="toggleReplayPlay()">▶ Play</button>
+    <select id="replaySpeed" style="width:auto;padding:5px 8px;font-size:12px;">
+      <option value="1">1x</option>
+      <option value="2">2x</option>
+      <option value="5">5x</option>
+      <option value="10">10x</option>
+    </select>
+    <button class="btn-sm" onclick="closeReplay()">Close</button>
   </div>
+  <input id="replaySlider" type="range" min="0" max="0" value="0" oninput="seekReplay(this.value)" />
+  <div id="replayInfo" style="font-size:11px;color:var(--muted);margin-top:4px;">0 / 0 points</div>
+</div>
 
-  <div id="tab-zones" class="panel">
-    <div id="zoneList"></div>
+<div class="tabs">
+  <button class="tab active" data-tab="tippers" onclick="switchTab('tippers')">Tippers (<span id="tipperCount">0</span>)</button>
+  <button class="tab" data-tab="zones" onclick="switchTab('zones')">Zones (<span id="zoneCount">0</span>)</button>
+  <button class="tab" data-tab="backup" onclick="switchTab('backup')">Backup / KML</button>
+</div>
+
+<section id="panel-tippers" class="panel active">
+  <div class="filter-row">
+    <input id="filterInput" type="text" placeholder="Filter by Tipper ID or Name…" oninput="renderTippers()" />
+    <button onclick="fitAllTippers()" style="white-space:nowrap;">Fit Map</button>
   </div>
+  <div id="tipperList"></div>
+</section>
 
-  <div id="tab-backup" class="panel">
-    <div class="card">
-      <h3 style="margin-bottom:8px; font-size:15px;">Export &amp; Backup</h3>
-      <div style="display:flex; flex-wrap:wrap; gap:8px;">
-        <button id="exportJsonBtn" class="btn-primary">Export JSON</button>
-        <button id="importJsonBtn">Import JSON</button>
-        <button id="exportKmlBtn">Export KML</button>
-        <input id="importFile" type="file" accept=".json" style="display:none;" />
-      </div>
-    </div>
-    <div class="card">
-      <h3 style="margin-bottom:6px; font-size:15px;">Live Connection Status</h3>
-      <p id="connInfo" style="font-size:12px; color:var(--muted);">Waiting for polling / Firebase / Traccar settings...</p>
-    </div>
+<section id="panel-zones" class="panel">
+  <div class="card">
+    <p style="margin:0 0 10px;font-size:13px;color:var(--muted);">
+      Draw polygon geofences for <strong>Loading</strong>, <strong>Crusher</strong>, and <strong>Boundary</strong> to enable auto trip counting and Out-of-Boundary sound alerts.
+    </p>
+    <button class="btn-amber" style="width:100%;" onclick="startZoneDraw()">+ Draw New Zone on Map</button>
   </div>
+  <div id="zoneList"></div>
+</section>
 
-  <!-- Replay Bar -->
-  <div id="replayBar">
-    <div class="card-top" style="margin-bottom:4px;">
-      <strong id="replayTitle" style="font-size:13px;">Replay</strong>
-      <div style="display:flex; gap:6px;">
-        <select id="replaySpeedSel" style="padding:4px 6px; font-size:12px;">
-          <option value="1">1x</option>
-          <option value="2">2x</option>
-          <option value="4">4x</option>
-        </select>
-        <button id="playPauseReplayBtn" class="btn-primary" style="padding:4px 10px; font-size:12px;">▶ Play</button>
-        <button id="closeReplayBtn" style="padding:4px 8px; font-size:12px;">✕</button>
-      </div>
-    </div>
-    <input type="range" id="replaySlider" min="0" max="0" value="0" />
-    <div class="replay-meta">
-      <span id="replayTime">--:--:--</span>
-      <span id="replaySpeed">0.0 km/h</span>
-      <span id="replayDist">0.00 km</span>
+<section id="panel-backup" class="panel">
+  <div class="card">
+    <h3 style="margin:0 0 8px;font-size:15px;">Export / Restore</h3>
+    <div style="display:flex;flex-direction:column;gap:8px;">
+      <button class="btn-primary" onclick="exportKML()">📍 Export Live Routes to KML</button>
+      <button onclick="exportBackupJSON()">💾 Download Settings & Zones Backup (JSON)</button>
+      <label class="btn" style="text-align:center;">
+        📂 Restore Backup (JSON)
+        <input type="file" accept=".json,application/json" style="display:none;" onchange="importBackupJSON(event)" />
+      </label>
     </div>
   </div>
+  <div class="card">
+    <h3 style="margin:0 0 6px;font-size:15px;">Firebase Connection</h3>
+    <div id="diagBox" style="font-size:12px;color:var(--muted);line-height:1.5;">Waiting for first sync…</div>
+  </div>
+</section>
 
-  <!-- Settings Modal -->
-  <div class="modal-bg" id="settingsModal">
-    <div class="modal">
-      <h3>⚙ Tracking Settings</h3>
+<!-- Settings Modal -->
+<div id="settingsModal" class="modal-backdrop">
+  <div class="modal">
+    <h2>⚙️ Tracking Settings</h2>
+    <div class="field">
+      <label>Firebase Realtime DB URL (no trailing slash)</label>
+      <input id="cfgDbUrl" type="url" placeholder="https://tipper-tracking-default-rtdb.asia-southeast1.firebasedatabase.app" />
+    </div>
+    <div class="grid-2">
       <div class="field">
-        <label>Firebase Realtime DB URL (optional, ends with .firebaseio.com or .app)</label>
-        <input id="setFirebase" placeholder="https://your-project-default-rtdb.firebaseio.com" />
-      </div>
-      <div class="field">
-        <label>Traccar Server URL (optional)</label>
-        <input id="setTraccar" placeholder="https://your-traccar-server" />
-      </div>
-      <div class="row">
-        <div class="field">
-          <label>Idle Threshold (km/h)</label>
-          <input id="setIdleKmh" type="number" step="0.5" value="2" />
-        </div>
-        <div class="field">
-          <label>Min GPS Move (m)</label>
-          <input id="setMinMoveM" type="number" step="1" value="8" />
-        </div>
-      </div>
-      <div class="row" style="margin-top:10px;">
-        <button id="closeSettingsBtn">Cancel</button>
-        <button id="saveSettingsBtn" class="btn-primary">Save</button>
-      </div>
-    </div>
-  </div>
-
-  <!-- Add Tipper Modal -->
-  <div class="modal-bg" id="tipperModal">
-    <div class="modal">
-      <h3>+ Add Tipper</h3>
-      <div class="field">
-        <label>Tipper ID (exact ID from GPS app, e.g. AP39UB9220)</label>
-        <input id="newTipperId" placeholder="AP39UB9220" />
+        <label>Idle Threshold (km/h)</label>
+        <input id="cfgIdleKmh" type="number" step="0.5" min="0" />
       </div>
       <div class="field">
-        <label>Driver / Label Name</label>
-        <input id="newTipperName" placeholder="k.sasank" />
-      </div>
-      <div class="row" style="margin-top:10px;">
-        <button id="closeTipperBtn">Cancel</button>
-        <button id="saveTipperBtn" class="btn-primary">Add</button>
+        <label>Min GPS Move (m)</label>
+        <input id="cfgMinMoveM" type="number" step="1" min="0" />
       </div>
     </div>
-  </div>
-
-  <!-- Add Zone Modal -->
-  <div class="modal-bg" id="zoneModal">
-    <div class="modal">
-      <h3>+ Add Zone (at Map Center)</h3>
+    <div class="grid-2">
       <div class="field">
-        <label>Zone Name</label>
-        <input id="newZoneName" placeholder="Loading Face 1 / Crusher" />
+        <label>Offline After (sec)</label>
+        <input id="cfgOfflineSec" type="number" step="10" min="20" />
       </div>
-      <div class="row">
-        <div class="field">
-          <label>Type</label>
-          <select id="newZoneType">
-            <option value="loading">Loading</option>
-            <option value="crusher">Crusher</option>
-            <option value="boundary">Boundary</option>
-          </select>
-        </div>
-        <div class="field">
-          <label>Radius (meters)</label>
-          <input id="newZoneRadius" type="number" value="80" />
-        </div>
-      </div>
-      <div class="row" style="margin-top:10px;">
-        <button id="closeZoneBtn">Cancel</button>
-        <button id="saveZoneBtn" class="btn-primary">Save Zone</button>
+      <div class="field">
+        <label>Idle Alert (min)</label>
+        <input id="cfgIdleAlertMin" type="number" step="1" min="1" />
       </div>
     </div>
+    <div class="modal-actions">
+      <button onclick="closeSettings()">Cancel</button>
+      <button class="btn-primary" onclick="saveSettings()">Save & Sync</button>
+    </div>
   </div>
+</div>
 
-  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
-  <script>
-    const STORAGE_KEY = 'tipper_manager_v3';
-    let state = {
-      tippers: {}, // id: { id, name, lat, lng, speed, ts, distKm, avgSpeed, idleSec, trips, lastZone, history: [] }
-      zones: [],   // { id, name, type, lat, lng, radius }
-      settings: {
-        firebaseUrl: '',
-        traccarUrl: '',
-        idleKmh: 2,
-        minMoveM: 8,
-        shiftStartTs: Date.now()
-      }
+<!-- Zone Save Modal -->
+<div id="zoneModal" class="modal-backdrop">
+  <div class="modal">
+    <h2>Save Geofence Zone</h2>
+    <div class="field">
+      <label>Zone Name</label>
+      <input id="zoneNameInput" type="text" placeholder="e.g. Bench 2 Loading" />
+    </div>
+    <div class="field">
+      <label>Zone Type</label>
+      <select id="zoneTypeInput">
+        <option value="Loading">Loading</option>
+        <option value="Crusher">Crusher</option>
+        <option value="Boundary">Boundary</option>
+      </select>
+    </div>
+    <div class="modal-actions">
+      <button onclick="document.getElementById('zoneModal').classList.remove('open')">Cancel</button>
+      <button class="btn-primary" onclick="confirmSaveZone()">Save Zone</button>
+    </div>
+  </div>
+</div>
+
+<script>
+  const DEFAULT_DB_URL = "https://tipper-tracking-default-rtdb.asia-southeast1.firebasedatabase.app";
+  const STORAGE_KEY = "tipper_manager_v3_config";
+
+  let cfg = Object.assign({
+    dbUrl: DEFAULT_DB_URL,
+    idleKmh: 2,
+    minMoveM: 8,
+    offlineSec: 90,
+    idleAlertMin: 10,
+    shiftStartTs: 0,
+    hiddenKeys: []
+  }, safeParse(localStorage.getItem(STORAGE_KEY), {}));
+
+  let zones = safeParse(localStorage.getItem("tipper_manager_v3_zones"), []);
+  let devices = {};         // key -> normalized device object
+  let historyCache = {};    // key -> { pts: [], stats: {} }
+  let markers = {};         // key -> Leaflet marker
+  let routeLines = {};      // key -> Leaflet polyline
+  let zoneLayers = [];
+  let isPaused = false;
+  let soundOn = true;
+  let isSatellite = true;
+  let hasInitialFit = false;
+  let lastAlertTs = 0;
+
+  // Replay state
+  let replayPts = [];
+  let replayIdx = 0;
+  let replayTimer = null;
+  let replayMarker = null;
+  let replayLine = null;
+
+  // Zone drawing state
+  let drawingZone = false;
+  let draftZoneCoords = [];
+  let draftZoneLine = null;
+
+  function safeParse(str, fallback) {
+    try { return str ? JSON.parse(str) : fallback; } catch { return fallback; }
+  }
+  function saveCfg() { localStorage.setItem(STORAGE_KEY, JSON.stringify(cfg)); }
+  function saveZones() { localStorage.setItem("tipper_manager_v3_zones", JSON.stringify(zones)); }
+  function cleanDbUrl(url) { return (url || DEFAULT_DB_URL).trim().replace(/\/+$/, ""); }
+
+  // Map setup (centered near Kalvatala / CP Mines)
+  const map = L.map("map", { zoomControl: true }).setView([15.0697, 78.1409], 16);
+  const satLayer = L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}", {
+    maxZoom: 20, attribution: "Esri Satellite"
+  }).addTo(map);
+  const osmLayer = L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+    maxZoom: 20, attribution: "OpenStreetMap"
+  });
+
+  function toggleLayer() {
+    isSatellite = !isSatellite;
+    if (isSatellite) {
+      map.removeLayer(osmLayer);
+      satLayer.addTo(map);
+      document.getElementById("layerBtn").textContent = "🛰️ Satellite";
+    } else {
+      map.removeLayer(satLayer);
+      osmLayer.addTo(map);
+      document.getElementById("layerBtn").textContent = "🗺️ Street";
+    }
+  }
+
+  function toMs(v) {
+    if (v == null || v === "") return 0;
+    const n = Number(v);
+    if (!Number.isFinite(n) || n <= 0) {
+      const parsed = Date.parse(v);
+      return Number.isFinite(parsed) ? parsed : 0;
+    }
+    return n < 1e12 ? n * 1000 : n;
+  }
+
+  function normalizePoint(raw, fallbackKey) {
+    if (!raw || typeof raw !== "object") return null;
+    const lat = Number(raw.lat ?? raw.latitude);
+    const lon = Number(raw.lon ?? raw.lng ?? raw.longitude);
+    if (!Number.isFinite(lat) || !Number.isFinite(lon)) return null;
+    const ts = toMs(raw.lastTs ?? raw.ts ?? raw.timestamp ?? raw.time ?? raw.fixTime);
+    const speedKmh = Number(raw.speedKmh ?? raw.speed ?? 0);
+    return {
+      key: fallbackKey || raw.id || "UNKNOWN",
+      id: String(raw.id || decodeURIComponent((fallbackKey || "").replace(/\+/g, " ")) || fallbackKey || "UNKNOWN"),
+      name: String(raw.name || raw.id || fallbackKey || "Tipper"),
+      lat,
+      lon,
+      speedKmh: Number.isFinite(speedKmh) ? speedKmh : 0,
+      bearing: Number(raw.bearing ?? raw.course ?? 0) || 0,
+      accuracy: raw.accuracy != null ? Number(raw.accuracy) : null,
+      altitude: raw.altitude != null ? Number(raw.altitude) : null,
+      batt: raw.batt ?? raw.battery ?? null,
+      ts
     };
+  }
 
-    let map, satLayer, roadLayer, isSat = true;
-    let markers = {}, zoneCircles = {};
-    let paused = false, soundOn = true;
-    let activeReplay = null, replayIdx = 0, replayTimer = null;
-    let pollTimer = null;
+  function haversineM(a, b) {
+    const R = 6371000;
+    const dLat = (b.lat - a.lat) * Math.PI / 180;
+    const dLon = (b.lon - a.lon) * Math.PI / 180;
+    const lat1 = a.lat * Math.PI / 180;
+    const lat2 = b.lat * Math.PI / 180;
+    const h = Math.sin(dLat / 2) ** 2 + Math.cos(lat1) * Math.cos(lat2) * Math.sin(dLon / 2) ** 2;
+    return 2 * R * Math.asin(Math.sqrt(h));
+  }
 
-    function loadState() {
-      try {
-        const raw = localStorage.getItem(STORAGE_KEY);
-        if (raw) {
-          const parsed = JSON.parse(raw);
-          state.tippers = parsed.tippers || {};
-          state.zones = parsed.zones || [];
-          state.settings = Object.assign(state.settings, parsed.settings || {});
-        }
-      } catch (e) {
-        console.error('loadState error', e);
-      }
+  function pointInPoly(pt, poly) {
+    let inside = false;
+    for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+      const xi = poly[i][0], yi = poly[i][1];
+      const xj = poly[j][0], yj = poly[j][1];
+      const intersect = ((yi > pt.lon) !== (yj > pt.lon)) &&
+        (pt.lat < (xj - xi) * (pt.lon - yi) / ((yj - yi) || 1e-12) + xi);
+      if (intersect) inside = !inside;
     }
+    return inside;
+  }
 
-    function saveState() {
-      try {
-        localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
-      } catch (e) {
-        console.error('saveState error', e);
-      }
-    }
+  function fmtTime(ms) {
+    if (!ms) return "—";
+    return new Date(ms).toLocaleTimeString("en-IN", { hour12: false });
+  }
 
-    function haversineM(lat1, lon1, lat2, lon2) {
-      const R = 6371000;
-      const toRad = d => d * Math.PI / 180;
-      const dLat = toRad(lat2 - lat1);
-      const dLon = toRad(lon2 - lon1);
-      const a = Math.sin(dLat / 2) ** 2 +
-                Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) *
-                Math.sin(dLon / 2) ** 2;
-      return 2 * R * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
-    }
+  function fmtAgo(ms) {
+    if (!ms) return "never";
+    const s = Math.max(0, Math.floor((Date.now() - ms) / 1000));
+    if (s < 60) return `${s}s ago`;
+    const m = Math.floor(s / 60);
+    if (m < 60) return `${m}m ago`;
+    const h = Math.floor(m / 60);
+    return `${h}h ${m % 60}m ago`;
+  }
 
-    function fmtDur(sec) {
-      sec = Math.max(0, Math.floor(sec || 0));
-      const h = Math.floor(sec / 3600);
-      const m = Math.floor((sec % 3600) / 60);
-      return h > 0 ? `${h}h ${m}m` : `${m}m`;
-    }
+  function playAlertTone() {
+    if (!soundOn || Date.now() - lastAlertTs < 15000) return;
+    lastAlertTs = Date.now();
+    try {
+      const ctx = new (window.AudioContext || window.webkitAudioContext)();
+      const osc = ctx.createOscillator();
+      osc.type = "sine";
+      osc.frequency.value = 880;
+      osc.connect(ctx.destination);
+      osc.start();
+      setTimeout(() => { osc.stop(); ctx.close(); }, 250);
+    } catch {}
+  }
 
-    function initMap() {
-      map = L.map('map', { zoomControl: true }).setView([15.11, 78.08], 14);
-      satLayer = L.tileLayer(
-        'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
-        { maxZoom: 19, attribution: 'Esri' }
-      ).addTo(map);
-      roadLayer = L.tileLayer(
-        'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',
-        { maxZoom: 19, attribution: 'OSM' }
-      );
-    }
+  function setConn(state, text) {
+    const pill = document.getElementById("connPill");
+    pill.className = "status-pill" + (state === "warn" ? " warn" : state === "err" ? " err" : "");
+    pill.textContent = text;
+  }
 
-    function renderZones() {
-      Object.values(zoneCircles).forEach(c => map.removeLayer(c));
-      zoneCircles = {};
-      document.getElementById('zoneCount').textContent = state.zones.length;
-      const list = document.getElementById('zoneList');
-      if (!state.zones.length) {
-        list.innerHTML = '<div class="empty">No zones yet. Pan the map and tap <b>+ Zone</b>.</div>';
+  async function pollFirebase() {
+    if (isPaused) return;
+    const base = cleanDbUrl(cfg.dbUrl);
+    try {
+      const res = await fetch(`${base}/devices.json?t=${Date.now()}`, { cache: "no-store" });
+      if (!res.ok) throw new Error(`HTTP ${res.status} ${res.statusText}`);
+      const data = await res.json();
+      if (!data || typeof data !== "object") {
+        devices = {};
+        setConn("warn", `● Connected • 0 devices • ${fmtTime(Date.now())}`);
+        document.getElementById("diagBox").textContent = `Connected to ${base}, but /devices returned empty/null.`;
+        renderTippers();
         return;
       }
-      list.innerHTML = state.zones.map(z => {
-        const color = z.type === 'loading' ? '#f59e0b' : z.type === 'crusher' ? '#22c55e' : '#38bdf8';
-        zoneCircles[z.id] = L.circle([z.lat, z.lng], {
-          radius: Number(z.radius) || 80, color, fillColor: color, fillOpacity: 0.18
-        }).addTo(map).bindPopup(`${z.name} (${z.type})`);
-        return `
-          <div class="card">
-            <div class="card-top">
-              <strong>${z.name}</strong>
-              <span class="badge" style="background:${color}33; color:${color};">${z.type}</span>
-            </div>
-            <div style="font-size:12px; color:var(--muted);">Radius: ${z.radius} m • ${z.lat.toFixed(5)}, ${z.lng.toFixed(5)}</div>
-            <div class="card-actions">
-              <button onclick="map.setView([${z.lat}, ${z.lng}], 16)">Locate</button>
-              <button class="btn-danger" onclick="deleteZone('${z.id}')">Delete</button>
-            </div>
-          </div>`;
-      }).join('');
-    }
 
-    window.deleteZone = function(id) {
-      state.zones = state.zones.filter(z => z.id !== id);
-      saveState();
-      renderZones();
-    };
-
-    function getStatus(t) {
-      const stale = !t.ts || (Date.now() - t.ts > 120000);
-      if (stale) return { label: 'STOPPED', cls: 'b-stop' };
-      if ((t.speed || 0) >= Number(state.settings.idleKmh || 2)) return { label: 'RUNNING', cls: 'b-run' };
-      return { label: 'IDLE', cls: 'b-idle' };
-    }
-
-    function updateMarker(t) {
-      if (typeof t.lat !== 'number' || typeof t.lng !== 'number') return;
-      const st = getStatus(t);
-      const html = `<b>${t.name || t.id}</b><br/>ID: ${t.id}<br/>Status: ${st.label}<br/>Speed: ${(t.speed || 0).toFixed(1)} km/h<br/>Dist: ${(t.distKm || 0).toFixed(2)} km`;
-      if (markers[t.id]) {
-        markers[t.id].setLatLng([t.lat, t.lng]).setPopupContent(html);
-      } else {
-        markers[t.id] = L.marker([t.lat, t.lng]).addTo(map).bindPopup(html);
+      const nextDevices = {};
+      for (const [k, raw] of Object.entries(data)) {
+        if ((cfg.hiddenKeys || []).includes(k)) continue;
+        const p = normalizePoint(raw, k);
+        if (p) nextDevices[k] = p;
       }
-    }
+      devices = nextDevices;
 
-    function renderTippers() {
-      const q = (document.getElementById('searchInput').value || '').trim().toLowerCase();
-      const all = Object.values(state.tippers);
-      document.getElementById('tipperCount').textContent = all.length;
-      const filtered = all.filter(t => !q || t.id.toLowerCase().includes(q) || (t.name || '').toLowerCase().includes(q));
-      const list = document.getElementById('tipperList');
-      if (!filtered.length) {
-        list.innerHTML = '<div class="empty">No tippers yet. Tap <b>+ Add Tipper</b> or connect Firebase/Traccar in Settings.</div>';
-        return;
-      }
-      list.innerHTML = filtered.map(t => {
-        updateMarker(t);
-        const st = getStatus(t);
-        return `
-          <div class="card">
-            <div class="card-top">
-              <div>
-                <strong>${t.name || t.id}</strong>
-                <div style="font-size:11px; color:var(--muted);">ID: ${t.id}</div>
-              </div>
-              <span class="badge ${st.cls}">${st.label}</span>
-            </div>
-            <div class="stats">
-              <div class="stat"><span>Speed</span><strong>${(t.speed || 0).toFixed(1)} km/h</strong></div>
-              <div class="stat"><span>Avg Speed</span><strong>${(t.avgSpeed || 0).toFixed(1)} km/h</strong></div>
-              <div class="stat"><span>Distance</span><strong>${(t.distKm || 0).toFixed(2)} km</strong></div>
-              <div class="stat"><span>Idle</span><strong>${fmtDur(t.idleSec)}</strong></div>
-              <div class="stat"><span>Trips</span><strong>${t.trips || 0}</strong></div>
-              <div class="stat"><span>Points</span><strong>${(t.history || []).length}</strong></div>
-            </div>
-            <div class="card-actions">
-              <button onclick="focusTipper('${t.id}')">Map</button>
-              <button onclick="openReplay('${t.id}')">Replay</button>
-              <button class="btn-danger" onclick="deleteTipper('${t.id}')">Delete</button>
-            </div>
-          </div>`;
-      }).join('');
-    }
+      const keys = Object.keys(devices);
+      setConn("ok", `● Live • ${keys.length} tipper${keys.length === 1 ? "" : "s"} • ${fmtTime(Date.now())}`);
+      document.getElementById("diagBox").textContent =
+        `Connected: ${base}\nLoaded ${keys.length} live device(s): ${keys.join(", ") || "none"}\nLast poll: ${fmtTime(Date.now())}`;
 
-    window.focusTipper = function(id) {
-      const t = state.tippers[id];
-      if (t && typeof t.lat === 'number') map.setView([t.lat, t.lng], 17);
-    };
-
-    window.deleteTipper = function(id) {
-      if (!confirm(`Delete tipper ${id}?`)) return;
-      delete state.tippers[id];
-      if (markers[id]) { map.removeLayer(markers[id]); delete markers[id]; }
-      saveState();
+      updateMarkers();
+      checkAlerts();
       renderTippers();
-    };
 
-    function ingestPoint(id, name, lat, lng, speedKmh, ts) {
-      if (!id || !isFinite(lat) || !isFinite(lng)) return;
-      if (!state.tippers[id]) {
-        state.tippers[id] = { id, name: name || id, distKm: 0, avgSpeed: 0, idleSec: 0, trips: 0, history: [] };
+      if (!hasInitialFit && keys.length > 0) {
+        hasInitialFit = true;
+        fitAllTippers();
       }
-      const t = state.tippers[id];
-      if (name) t.name = name;
-      const nowTs = ts || Date.now();
-      const prevTs = t.ts || nowTs;
-      const dtSec = Math.max(0, (nowTs - prevTs) / 1000);
-      const minMove = Number(state.settings.minMoveM || 8);
+    } catch (err) {
+      setConn("err", `● Sync error: ${err.message}`);
+      document.getElementById("diagBox").textContent =
+        `Failed to read ${base}/devices.json\nError: ${err.message}\nCheck URL and Firebase Rules (.read: true).`;
+    }
+  }
 
-      if (typeof t.lat === 'number' && typeof t.lng === 'number' && nowTs > prevTs) {
-        const dM = haversineM(t.lat, t.lng, lat, lng);
-        // Ignore single-point GPS jumps > 150 km/h equivalent
-        const maxJumpM = Math.max(50, dtSec * 42);
-        if (dM >= minMove && dM <= maxJumpM) {
-          t.distKm = (t.distKm || 0) + (dM / 1000);
+  async function fetchHistoryFor(key, force = false) {
+    const cached = historyCache[key];
+    if (!force && cached && Date.now() - cached.fetchedAt < 10000) return cached;
+    const base = cleanDbUrl(cfg.dbUrl);
+    try {
+      const res = await fetch(`${base}/history/${encodeURIComponent(key)}.json?t=${Date.now()}`, { cache: "no-store" });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const data = await res.json();
+      let pts = [];
+      if (data && typeof data === "object") {
+        for (const raw of Object.values(data)) {
+          const p = normalizePoint(raw, key);
+          if (p && p.ts >= (cfg.shiftStartTs || 0)) pts.push(p);
         }
       }
+      pts.sort((a, b) => a.ts - b.ts);
+      const stats = computeStats(pts);
+      historyCache[key] = { pts, stats, fetchedAt: Date.now() };
+      return historyCache[key];
+    } catch {
+      return historyCache[key] || { pts: [], stats: emptyStats(), fetchedAt: Date.now() };
+    }
+  }
 
-      t.lat = lat;
-      t.lng = lng;
-      t.speed = Math.max(0, Number(speedKmh) || 0);
-      t.ts = nowTs;
+  function emptyStats() {
+    return { points: 0, distKm: 0, avgSpeed: 0, idleMin: 0, trips: 0 };
+  }
 
-      if (dtSec > 0 && dtSec < 300 && t.speed < Number(state.settings.idleKmh || 2)) {
-        t.idleSec = (t.idleSec || 0) + dtSec;
+  function computeStats(pts) {
+    if (!pts.length) return emptyStats();
+    let distM = 0;
+    let speedSum = 0;
+    let movingCount = 0;
+    let idleMs = 0;
+    let trips = 0;
+    let loadedState = false;
+    let prev = pts[0];
+
+    const loadingZones = zones.filter(z => z.type === "Loading");
+    const crusherZones = zones.filter(z => z.type === "Crusher");
+
+    for (let i = 1; i < pts.length; i++) {
+      const cur = pts[i];
+      const d = haversineM(prev, cur);
+      const dt = Math.max(0, cur.ts - prev.ts);
+      if (d >= (cfg.minMoveM || 8) && d < 2000) distM += d;
+      if (cur.speedKmh > (cfg.idleKmh || 2)) {
+        speedSum += cur.speedKmh;
+        movingCount++;
+      } else if (dt > 0 && dt < 30 * 60 * 1000) {
+        idleMs += dt;
       }
 
-      const elapsedHrs = Math.max(1 / 3600, (Date.now() - (state.settings.shiftStartTs || Date.now())) / 3600000);
-      t.avgSpeed = (t.distKm || 0) / elapsedHrs;
-
-      // Zone trip counting (Loading -> Crusher)
-      for (const z of state.zones) {
-        const d = haversineM(lat, lng, z.lat, z.lng);
-        if (d <= Number(z.radius || 80)) {
-          if (z.type === 'crusher' && t.lastZone === 'loading') t.trips = (t.trips || 0) + 1;
-          t.lastZone = z.type;
-        }
+      if (loadingZones.some(z => pointInPoly(cur, z.coords))) loadedState = true;
+      if (loadedState && crusherZones.some(z => pointInPoly(cur, z.coords))) {
+        trips++;
+        loadedState = false;
       }
-
-      t.history = t.history || [];
-      const lastH = t.history[t.history.length - 1];
-      if (!lastH || haversineM(lastH.lat, lastH.lng, lat, lng) >= minMove) {
-        t.history.push({ lat, lng, speed: t.speed, ts: nowTs });
-        if (t.history.length > 500) t.history.shift();
-      }
+      prev = cur;
     }
 
-    async function pollSources() {
-      if (paused) return;
-      const fb = (state.settings.firebaseUrl || '').trim().replace(/\/$/, '');
-      const info = document.getElementById('connInfo');
-      if (fb) {
-        try {
-          const res = await fetch(`${fb}/tippers.json`);
-          if (res.ok) {
-            const data = await res.json();
-            if (data && typeof data === 'object') {
-              Object.entries(data).forEach(([k, v]) => {
-                if (v && typeof v === 'object') {
-                  ingestPoint(v.id || k, v.name || k, Number(v.lat), Number(v.lng), Number(v.speed || 0), v.ts || Date.now());
-                }
-              });
-              saveState();
-              renderTippers();
-              info.textContent = `Firebase connected • Last sync ${new Date().toLocaleTimeString()}`;
-            }
-          }
-        } catch (e) {
-          info.textContent = `Firebase sync error: ${e.message}`;
-        }
+    return {
+      points: pts.length,
+      distKm: distM / 1000,
+      avgSpeed: movingCount ? speedSum / movingCount : 0,
+      idleMin: Math.round(idleMs / 60000),
+      trips
+    };
+  }
+
+  function deviceStatus(d) {
+    const ageSec = d.ts ? (Date.now() - d.ts) / 1000 : Infinity;
+    if (ageSec > (cfg.offlineSec || 90)) return "OFFLINE";
+    if (d.speedKmh > (cfg.idleKmh || 2)) return "MOVING";
+    return "IDLE";
+  }
+
+  function updateMarkers() {
+    const activeKeys = new Set(Object.keys(devices));
+    for (const k of Object.keys(markers)) {
+      if (!activeKeys.has(k)) {
+        map.removeLayer(markers[k]);
+        delete markers[k];
+      }
+    }
+    for (const [k, d] of Object.entries(devices)) {
+      const st = deviceStatus(d);
+      const cls = st === "MOVING" ? "" : st === "IDLE" ? "idle" : "offline";
+      const icon = L.divIcon({
+        className: "",
+        html: `<div class="marker-badge ${cls}">🚛 ${escapeHtml(d.name)}</div>`,
+        iconSize: [null, null],
+        iconAnchor: [35, 14]
+      });
+      const popup = `
+        <strong>${escapeHtml(d.name)}</strong> (${escapeHtml(d.id)})<br/>
+        Status: <b>${st}</b><br/>
+        Speed: ${d.speedKmh.toFixed(1)} km/h<br/>
+        Battery: ${d.batt != null ? d.batt + "%" : "—"}<br/>
+        GPS: ${d.lat.toFixed(6)}, ${d.lon.toFixed(6)}${d.accuracy != null ? ` (±${d.accuracy.toFixed(1)}m)` : ""}<br/>
+        Last: ${fmtTime(d.ts)} (${fmtAgo(d.ts)})
+      `;
+      if (!markers[k]) {
+        markers[k] = L.marker([d.lat, d.lon], { icon }).addTo(map).bindPopup(popup);
       } else {
-        info.textContent = 'Offline / Local mode. Add a Firebase URL in Settings to sync live tippers.';
+        markers[k].setLatLng([d.lat, d.lon]).setIcon(icon).setPopupContent(popup);
       }
     }
+  }
 
-    function startPolling() {
-      if (pollTimer) clearInterval(pollTimer);
-      pollSources();
-      pollTimer = setInterval(pollSources, 5000);
-    }
-
-    // Replay logic
-    function updateReplayFrame() {
-      if (!activeReplay || !activeReplay.points.length) return;
-      const p = activeReplay.points[replayIdx];
-      document.getElementById('replayTime').textContent = new Date(p.ts).toLocaleTimeString();
-      document.getElementById('replaySpeed').textContent = `${(p.speed || 0).toFixed(1)} km/h`;
-      let dist = 0;
-      for (let i = 1; i <= replayIdx; i++) {
-        dist += haversineM(activeReplay.points[i - 1].lat, activeReplay.points[i - 1].lng, activeReplay.points[i].lat, activeReplay.points[i].lng) / 1000;
+  function checkAlerts() {
+    const alerts = [];
+    const boundaryZones = zones.filter(z => z.type === "Boundary");
+    for (const [k, d] of Object.entries(devices)) {
+      const st = deviceStatus(d);
+      const h = historyCache[k]?.stats;
+      if (boundaryZones.length && !boundaryZones.some(z => pointInPoly(d, z.coords))) {
+        alerts.push(`⚠️ ${d.name} (${d.id}) is OUTSIDE boundary!`);
       }
-      document.getElementById('replayDist').textContent = `${dist.toFixed(2)} km`;
-      if (activeReplay.marker) activeReplay.marker.setLatLng([p.lat, p.lng]);
-      map.panTo([p.lat, p.lng], { animate: false });
-    }
-
-    window.openReplay = function(id) {
-      const t = state.tippers[id];
-      if (!t || !t.history || t.history.length < 2) {
-        alert('Not enough GPS points yet to replay this tipper.');
-        return;
+      if (st === "IDLE" && h && h.idleMin >= (cfg.idleAlertMin || 10)) {
+        alerts.push(`⏱️ ${d.name} (${d.id}) idle ${h.idleMin} min`);
       }
-      closeReplay();
-      const marker = L.circleMarker([t.history[0].lat, t.history[0].lng], {
-        radius: 8, color: '#38bdf8', fillColor: '#38bdf8', fillOpacity: 0.9
-      }).addTo(map);
-      const line = L.polyline(t.history.map(p => [p.lat, p.lng]), { color: '#38bdf8', weight: 3 }).addTo(map);
-      activeReplay = { id, points: t.history, marker, line };
-      replayIdx = 0;
-      const slider = document.getElementById('replaySlider');
-      slider.max = t.history.length - 1;
-      slider.value = 0;
-      document.getElementById('replayTitle').textContent = `Replay: ${t.name || t.id}`;
-      document.getElementById('replayBar').classList.add('open');
-      updateReplayFrame();
-    };
-
-    function closeReplay() {
-      if (replayTimer) { clearInterval(replayTimer); replayTimer = null; }
-      if (activeReplay) {
-        if (activeReplay.marker) map.removeLayer(activeReplay.marker);
-        if (activeReplay.line) map.removeLayer(activeReplay.line);
-      }
-      activeReplay = null;
-      document.getElementById('playPauseReplayBtn').textContent = '▶ Play';
-      document.getElementById('replayBar').classList.remove('open');
     }
+    const banner = document.getElementById("alertBanner");
+    if (alerts.length) {
+      banner.textContent = alerts.join(" • ");
+      banner.classList.add("show");
+      playAlertTone();
+    } else {
+      banner.classList.remove("show");
+    }
+  }
 
-    // Event bindings
-    document.querySelectorAll('.tab-btn').forEach(btn => {
-      btn.onclick = () => {
-        document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
-        document.querySelectorAll('.panel').forEach(p => p.classList.remove('active'));
-        btn.classList.add('active');
-        document.getElementById(`tab-${btn.dataset.tab}`).classList.add('active');
-      };
+  function renderTippers() {
+    const list = document.getElementById("tipperList");
+    const q = document.getElementById("filterInput").value.trim().toLowerCase();
+    const keys = Object.keys(devices).sort();
+    document.getElementById("tipperCount").textContent = keys.length;
+
+    const filtered = keys.filter(k => {
+      const d = devices[k];
+      return !q || d.id.toLowerCase().includes(q) || d.name.toLowerCase().includes(q) || k.toLowerCase().includes(q);
     });
 
-    document.getElementById('mapToggleBtn').onclick = () => {
-      if (isSat) { map.removeLayer(satLayer); roadLayer.addTo(map); document.getElementById('mapToggleBtn').textContent = '🗺 Road'; }
-      else { map.removeLayer(roadLayer); satLayer.addTo(map); document.getElementById('mapToggleBtn').textContent = '🛰 Satellite'; }
-      isSat = !isSat;
-    };
+    if (!filtered.length) {
+      list.innerHTML = `<div class="empty">No matching tippers found in Firebase <code>/devices</code>.</div>`;
+      return;
+    }
 
-    document.getElementById('soundBtn').onclick = () => {
-      soundOn = !soundOn;
-      document.getElementById('soundBtn').textContent = soundOn ? '🔔 Sound ON' : '🔕 Sound OFF';
-    };
+    list.innerHTML = filtered.map(k => {
+      const d = devices[k];
+      const st = deviceStatus(d);
+      const badgeCls = st === "MOVING" ? "badge-moving" : st === "IDLE" ? "badge-idle" : "badge-offline";
+      const h = historyCache[k]?.stats || emptyStats();
+      return `
+        <div class="card">
+          <div class="card-head">
+            <div>
+              <div class="tipper-title">${escapeHtml(d.name)}</div>
+              <div class="tipper-sub">ID: ${escapeHtml(d.id)} • Batt: ${d.batt != null ? d.batt + "%" : "—"} • ${fmtTime(d.ts)} (${fmtAgo(d.ts)})</div>
+            </div>
+            <span class="badge ${badgeCls}">${st}</span>
+          </div>
+          <div class="stats">
+            <div class="stat"><div class="stat-label">Speed</div><div class="stat-val">${d.speedKmh.toFixed(1)} km/h</div></div>
+            <div class="stat"><div class="stat-label">Avg Speed</div><div class="stat-val">${h.avgSpeed.toFixed(1)} km/h</div></div>
+            <div class="stat"><div class="stat-label">Distance</div><div class="stat-val">${h.distKm.toFixed(2)} km</div></div>
+            <div class="stat"><div class="stat-label">Idle</div><div class="stat-val">${h.idleMin}m</div></div>
+            <div class="stat"><div class="stat-label">Trips</div><div class="stat-val">${h.trips}</div></div>
+            <div class="stat"><div class="stat-label">Points</div><div class="stat-val">${h.points}</div></div>
+          </div>
+          <div class="card-actions">
+            <button class="btn-sm" onclick="focusTipper('${escapeAttr(k)}')">Map</button>
+            <button class="btn-sm btn-primary" onclick="openReplay('${escapeAttr(k)}')">Replay</button>
+            <button class="btn-sm" onclick="refreshOneHistory('${escapeAttr(k)}')">Load History</button>
+            <button class="btn-sm btn-danger" onclick="hideTipper('${escapeAttr(k)}')">Hide</button>
+          </div>
+        </div>
+      `;
+    }).join("");
+  }
 
-    document.getElementById('pauseBtn').onclick = () => {
-      paused = !paused;
-      document.getElementById('pauseBtn').textContent = paused ? '▶ Resume' : '⏸ Pause';
-    };
-
-    document.getElementById('resetShiftBtn').onclick = () => {
-      if (!confirm('Reset distance, avg speed, idle, and trips for all tippers?')) return;
-      state.settings.shiftStartTs = Date.now();
-      Object.values(state.tippers).forEach(t => {
-        t.distKm = 0; t.avgSpeed = 0; t.idleSec = 0; t.trips = 0; t.history = [];
-      });
-      saveState();
-      renderTippers();
-    };
-
-    document.getElementById('searchInput').oninput = renderTippers;
-
-    document.getElementById('fitMapBtn').onclick = () => {
-      const mList = Object.values(markers);
-      if (mList.length) map.fitBounds(L.featureGroup(mList).getBounds().pad(0.2));
-    };
-
-    // Modals
-    document.getElementById('settingsBtn').onclick = () => {
-      document.getElementById('setFirebase').value = state.settings.firebaseUrl || '';
-      document.getElementById('setTraccar').value = state.settings.traccarUrl || '';
-      document.getElementById('setIdleKmh').value = state.settings.idleKmh;
-      document.getElementById('setMinMoveM').value = state.settings.minMoveM;
-      document.getElementById('settingsModal').classList.add('open');
-    };
-    document.getElementById('closeSettingsBtn').onclick = () => document.getElementById('settingsModal').classList.remove('open');
-    document.getElementById('saveSettingsBtn').onclick = () => {
-      state.settings.firebaseUrl = document.getElementById('setFirebase').value.trim();
-      state.settings.traccarUrl = document.getElementById('setTraccar').value.trim();
-      state.settings.idleKmh = Number(document.getElementById('setIdleKmh').value) || 2;
-      state.settings.minMoveM = Number(document.getElementById('setMinMoveM').value) || 8;
-      saveState();
-      document.getElementById('settingsModal').classList.remove('open');
-      startPolling();
-    };
-
-    document.getElementById('addTipperBtn').onclick = () => document.getElementById('tipperModal').classList.add('open');
-    document.getElementById('closeTipperBtn').onclick = () => document.getElementById('tipperModal').classList.remove('open');
-    document.getElementById('saveTipperBtn').onclick = () => {
-      const id = document.getElementById('newTipperId').value.trim();
-      const name = document.getElementById('newTipperName').value.trim();
-      if (!id) return alert('Enter Tipper ID');
-      if (!state.tippers[id]) {
-        state.tippers[id] = { id, name: name || id, distKm: 0, avgSpeed: 0, idleSec: 0, trips: 0, history: [] };
-      }
-      saveState();
-      renderTippers();
-      document.getElementById('newTipperId').value = '';
-      document.getElementById('newTipperName').value = '';
-      document.getElementById('tipperModal').classList.remove('open');
-    };
-
-    document.getElementById('addZoneBtn').onclick = () => document.getElementById('zoneModal').classList.add('open');
-    document.getElementById('closeZoneBtn').onclick = () => document.getElementById('zoneModal').classList.remove('open');
-    document.getElementById('saveZoneBtn').onclick = () => {
-      const name = document.getElementById('newZoneName').value.trim();
-      if (!name) return alert('Enter zone name');
-      const c = map.getCenter();
-      state.zones.push({
-        id: 'z_' + Date.now(),
-        name,
-        type: document.getElementById('newZoneType').value,
-        lat: c.lat,
-        lng: c.lng,
-        radius: Number(document.getElementById('newZoneRadius').value) || 80
-      });
-      saveState();
-      renderZones();
-      document.getElementById('newZoneName').value = '';
-      document.getElementById('zoneModal').classList.remove('open');
-    };
-
-    // Backup / KML
-    document.getElementById('exportJsonBtn').onclick = () => {
-      const blob = new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' });
-      const a = document.createElement('a');
-      a.href = URL.createObjectURL(blob);
-      a.download = `tipper-manager-backup-${new Date().toISOString().slice(0,10)}.json`;
-      a.click();
-    };
-    document.getElementById('importJsonBtn').onclick = () => document.getElementById('importFile').click();
-    document.getElementById('importFile').onchange = (e) => {
-      const f = e.target.files[0];
-      if (!f) return;
-      const r = new FileReader();
-      r.onload = () => {
-        try {
-          state = JSON.parse(r.result);
-          saveState(); renderZones(); renderTippers();
-          alert('Backup restored.');
-        } catch { alert('Invalid JSON file.'); }
-      };
-      r.readAsText(f);
-    };
-    document.getElementById('exportKmlBtn').onclick = () => {
-      const pms = state.zones.map(z =>
-        `<Placemark><name>${z.name} (${z.type})</name><Point><coordinates>${z.lng},${z.lat},0</coordinates></Point></Placemark>`
-      ).join('');
-      const kml = `<?xml version="1.0" encoding="UTF-8"?><kml xmlns="http://www.opengis.net/kml/2.2"><Document>${pms}</Document></kml>`;
-      const blob = new Blob([kml], { type: 'application/vnd.google-earth.kml+xml' });
-      const a = document.createElement('a');
-      a.href = URL.createObjectURL(blob);
-      a.download = 'tipper-zones.kml';
-      a.click();
-    };
-
-    // Replay controls
-    document.getElementById('closeReplayBtn').onclick = closeReplay;
-    document.getElementById('replaySlider').oninput = (e) => {
-      replayIdx = Number(e.target.value);
-      updateReplayFrame();
-    };
-    document.getElementById('playPauseReplayBtn').onclick = () => {
-      if (!activeReplay) return;
-      if (replayTimer) {
-        clearInterval(replayTimer);
-        replayTimer = null;
-        document.getElementById('playPauseReplayBtn').textContent = '▶ Play';
-      } else {
-        const rate = Number(document.getElementById('replaySpeedSel').value) || 1;
-        document.getElementById('playPauseReplayBtn').textContent = '⏸ Pause';
-        replayTimer = setInterval(() => {
-          if (!activeReplay || !activeReplay.points) return;
-          replayIdx++;
-          if (replayIdx >= activeReplay.points.length) {
-            replayIdx = activeReplay.points.length - 1;
-            clearInterval(replayTimer);
-            replayTimer = null;
-            document.getElementById('playPauseReplayBtn').textContent = '▶ Play';
-          }
-          document.getElementById('replaySlider').value = replayIdx;
-          updateReplayFrame();
-        }, Math.max(80, Math.round(600 / rate)));
-      }
-    };
-    document.getElementById('replaySpeedSel').onchange = () => {
-      if (replayTimer) {
-        clearInterval(replayTimer);
-        replayTimer = null;
-        document.getElementById('playPauseReplayBtn').click();
-      }
-    };
-
-    // Start app
-    loadState();
-    initMap();
-    renderZones();
+  async function refreshAllHistories() {
+    for (const k of Object.keys(devices)) {
+      await fetchHistoryFor(k, false);
+    }
     renderTippers();
-    setInterval(() => {
-      document.getElementById('liveBadge').textContent = `• Live • ${new Date().toLocaleTimeString()}`;
-    }, 1000);
-    startPolling();
-  </script>
+  }
+
+  async function refreshOneHistory(k) {
+    await fetchHistoryFor(k, true);
+    renderTippers();
+    const h = historyCache[k];
+    if (h && h.pts.length >= 2) {
+      if (routeLines[k]) map.removeLayer(routeLines[k]);
+      routeLines[k] = L.polyline(h.pts.map(p => [p.lat, p.lon]), { color: "#38bdf8", weight: 3, opacity: 0.85 }).addTo(map);
+      map.fitBounds(routeLines[k].getBounds(), { padding: [30, 30] });
+    }
+  }
+
+  function focusTipper(k) {
+    const d = devices[k];
+    if (!d) return;
+    map.setView([d.lat, d.lon], 17);
+    if (markers[k]) markers[k].openPopup();
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }
+
+  function fitAllTippers() {
+    const pts = Object.values(devices).map(d => [d.lat, d.lon]);
+    if (!pts.length) return;
+    if (pts.length === 1) map.setView(pts[0], 17);
+    else map.fitBounds(L.latLngBounds(pts), { padding: [35, 35] });
+  }
+
+  function hideTipper(k) {
+    cfg.hiddenKeys = Array.from(new Set([...(cfg.hiddenKeys || []), k]));
+    saveCfg();
+    delete devices[k];
+    updateMarkers();
+    renderTippers();
+  }
+
+  // Replay
+  async function openReplay(k) {
+    const h = await fetchHistoryFor(k, true);
+    if (!h.pts.length) {
+      alert(`No history points found for ${k} in current shift.`);
+      return;
+    }
+    closeReplay();
+    replayPts = h.pts;
+    replayIdx = 0;
+    const slider = document.getElementById("replaySlider");
+    slider.max = String(replayPts.length - 1);
+    slider.value = "0";
+    document.getElementById("replayTitle").textContent = `Replay: ${devices[k]?.name || k}`;
+    document.getElementById("replayBar").classList.add("active");
+
+    replayLine = L.polyline(replayPts.map(p => [p.lat, p.lon]), { color: "#f59e0b", weight: 4 }).addTo(map);
+    replayMarker = L.circleMarker([replayPts[0].lat, replayPts[0].lon], {
+      radius: 8, color: "#fff", weight: 2, fillColor: "#f59e0b", fillOpacity: 1
+    }).addTo(map);
+    map.fitBounds(replayLine.getBounds(), { padding: [30, 30] });
+    seekReplay(0);
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }
+
+  function seekReplay(val) {
+    replayIdx = Math.max(0, Math.min(replayPts.length - 1, Number(val) || 0));
+    const p = replayPts[replayIdx];
+    if (!p || !replayMarker) return;
+    replayMarker.setLatLng([p.lat, p.lon]);
+    document.getElementById("replaySlider").value = String(replayIdx);
+    document.getElementById("replayInfo").textContent =
+      `${replayIdx + 1} / ${replayPts.length} • ${fmtTime(p.ts)} • ${p.speedKmh.toFixed(1)} km/h • ${p.lat.toFixed(5)}, ${p.lon.toFixed(5)}`;
+  }
+
+  function toggleReplayPlay() {
+    if (replayTimer) {
+      clearInterval(replayTimer);
+      replayTimer = null;
+      document.getElementById("replayPlayBtn").textContent = "▶ Play";
+      return;
+    }
+    document.getElementById("replayPlayBtn").textContent = "⏸ Pause";
+    const mult = Number(document.getElementById("replaySpeed").value) || 1;
+    replayTimer = setInterval(() => {
+      if (replayIdx >= replayPts.length - 1) {
+        toggleReplayPlay();
+        return;
+      }
+      seekReplay(replayIdx + 1);
+    }, Math.max(60, Math.round(500 / mult)));
+  }
+
+  function closeReplay() {
+    if (replayTimer) { clearInterval(replayTimer); replayTimer = null; }
+    document.getElementById("replayPlayBtn").textContent = "▶ Play";
+    document.getElementById("replayBar").classList.remove("active");
+    if (replayMarker) { map.removeLayer(replayMarker); replayMarker = null; }
+    if (replayLine) { map.removeLayer(replayLine); replayLine = null; }
+  }
+
+  // Zones
+  function renderZones() {
+    zoneLayers.forEach(l => map.removeLayer(l));
+    zoneLayers = [];
+    document.getElementById("zoneCount").textContent = zones.length;
+    zones.forEach(z => {
+      const color = z.type === "Loading" ? "#22c55e" : z.type === "Crusher" ? "#f59e0b" : "#38bdf8";
+      const poly = L.polygon(z.coords, { color, weight: 2, fillOpacity: 0.16 }).addTo(map)
+        .bindPopup(`<b>${escapeHtml(z.name)}</b> (${z.type})`);
+      zoneLayers.push(poly);
+    });
+    const list = document.getElementById("zoneList");
+    if (!zones.length) {
+      list.innerHTML = `<div class="empty">No geofence zones yet. Tap <strong>+ Zone</strong> to draw one on the map.</div>`;
+      return;
+    }
+    list.innerHTML = zones.map((z, i) => `
+      <div class="card" style="display:flex;justify-content:space-between;align-items:center;">
+        <div>
+          <div style="font-weight:700;">${escapeHtml(z.name)}</div>
+          <div style="font-size:12px;color:var(--muted);">${z.type} • ${z.coords.length} corners</div>
+        </div>
+        <button class="btn-sm btn-danger" onclick="deleteZone(${i})">Delete</button>
+      </div>
+    `).join("");
+  }
+
+  function deleteZone(i) {
+    zones.splice(i, 1);
+    saveZones();
+    renderZones();
+  }
+
+  function startZoneDraw() {
+    drawingZone = true;
+    draftZoneCoords = [];
+    if (draftZoneLine) { map.removeLayer(draftZoneLine); draftZoneLine = null; }
+    document.getElementById("zoneHint").classList.add("active");
+    document.getElementById("zoneHintText").textContent = "Tap map corners to draw zone (min 3 points).";
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }
+
+  map.on("click", (e) => {
+    if (!drawingZone) return;
+    draftZoneCoords.push([e.latlng.lat, e.latlng.lng]);
+    if (draftZoneLine) map.removeLayer(draftZoneLine);
+    draftZoneLine = L.polygon(draftZoneCoords, { color: "#fbbf24", dashArray: "5,5", fillOpacity: 0.18 }).addTo(map);
+    document.getElementById("zoneHintText").textContent = `${draftZoneCoords.length} corner(s) placed. Tap Save Zone when done.`;
+  });
+
+  function finishZoneDraw() {
+    if (draftZoneCoords.length < 3) {
+      alert("Tap at least 3 corners on the map first.");
+      return;
+    }
+    document.getElementById("zoneNameInput").value = "";
+    document.getElementById("zoneModal").classList.add("open");
+  }
+
+  function confirmSaveZone() {
+    const name = document.getElementById("zoneNameInput").value.trim() || `Zone ${zones.length + 1}`;
+    const type = document.getElementById("zoneTypeInput").value;
+    zones.push({ name, type, coords: draftZoneCoords });
+    saveZones();
+    renderZones();
+    document.getElementById("zoneModal").classList.remove("open");
+    cancelZoneDraw();
+  }
+
+  function cancelZoneDraw() {
+    drawingZone = false;
+    draftZoneCoords = [];
+    if (draftZoneLine) { map.removeLayer(draftZoneLine); draftZoneLine = null; }
+    document.getElementById("zoneHint").classList.remove("active");
+  }
+
+  // Controls
+  function switchTab(name) {
+    document.querySelectorAll(".tab").forEach(b => b.classList.toggle("active", b.dataset.tab === name));
+    document.querySelectorAll(".panel").forEach(p => p.classList.toggle("active", p.id === `panel-${name}`));
+  }
+  function toggleSound() {
+    soundOn = !soundOn;
+    document.getElementById("soundBtn").textContent = soundOn ? "🔔 Sound ON" : "🔕 Sound OFF";
+  }
+  function togglePause() {
+    isPaused = !isPaused;
+    document.getElementById("pauseBtn").textContent = isPaused ? "▶ Resume" : "⏸️ Pause";
+    if (!isPaused) pollFirebase();
+  }
+  function openSettings() {
+    document.getElementById("cfgDbUrl").value = cfg.dbUrl;
+    document.getElementById("cfgIdleKmh").value = cfg.idleKmh;
+    document.getElementById("cfgMinMoveM").value = cfg.minMoveM;
+    document.getElementById("cfgOfflineSec").value = cfg.offlineSec;
+    document.getElementById("cfgIdleAlertMin").value = cfg.idleAlertMin;
+    document.getElementById("settingsModal").classList.add("open");
+  }
+  function closeSettings() {
+    document.getElementById("settingsModal").classList.remove("open");
+  }
+  function saveSettings() {
+    cfg.dbUrl = cleanDbUrl(document.getElementById("cfgDbUrl").value);
+    cfg.idleKmh = Number(document.getElementById("cfgIdleKmh").value) || 2;
+    cfg.minMoveM = Number(document.getElementById("cfgMinMoveM").value) || 8;
+    cfg.offlineSec = Number(document.getElementById("cfgOfflineSec").value) || 90;
+    cfg.idleAlertMin = Number(document.getElementById("cfgIdleAlertMin").value) || 10;
+    cfg.hiddenKeys = [];
+    saveCfg();
+    closeSettings();
+    hasInitialFit = false;
+    pollFirebase().then(refreshAllHistories);
+  }
+  function resetShift() {
+    if (!confirm("Reset shift counters to count only new points from right now?")) return;
+    cfg.shiftStartTs = Date.now();
+    cfg.hiddenKeys = [];
+    saveCfg();
+    historyCache = {};
+    renderTippers();
+  }
+
+  // Backup / KML
+  function exportBackupJSON() {
+    const blob = new Blob([JSON.stringify({ cfg, zones }, null, 2)], { type: "application/json" });
+    downloadBlob(blob, `tipper-manager-backup-${Date.now()}.json`);
+  }
+  function importBackupJSON(ev) {
+    const file = ev.target.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      const data = safeParse(reader.result, null);
+      if (!data) return alert("Invalid JSON backup file.");
+      if (data.cfg) { cfg = Object.assign(cfg, data.cfg); saveCfg(); }
+      if (Array.isArray(data.zones)) { zones = data.zones; saveZones(); renderZones(); }
+      alert("Backup restored.");
+      pollFirebase();
+    };
+    reader.readAsText(file);
+  }
+  function exportKML() {
+    const placemarks = Object.values(devices).map(d =>
+      `<Placemark><name>${escapeHtml(d.name)} (${escapeHtml(d.id)})</name><Point><coordinates>${d.lon},${d.lat},0</coordinates></Point></Placemark>`
+    ).join("");
+    const kml = `<?xml version="1.0" encoding="UTF-8"?><kml xmlns="http://www.opengis.net/kml/2.2"><Document><name>CP Mines Tippers</name>${placemarks}</Document></kml>`;
+    downloadBlob(new Blob([kml], { type: "application/vnd.google-earth.kml+xml" }), `tippers-${Date.now()}.kml`);
+  }
+  function downloadBlob(blob, filename) {
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = filename;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+  }
+
+  function escapeHtml(s) {
+    return String(s).replace(/[&<>"']/g, c => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[c]));
+  }
+  function escapeAttr(s) {
+    return String(s).replace(/\\/g, "\\\\").replace(/'/g, "\\'");
+  }
+
+  // Boot
+  renderZones();
+  pollFirebase().then(refreshAllHistories);
+  setInterval(pollFirebase, 3000);
+  setInterval(refreshAllHistories, 15000);
+</script>
 </body>
 </html>
+```
