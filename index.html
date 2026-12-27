@@ -1,751 +1,351 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-<title>Tipper Manager</title>
-<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
-<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
-<style>
-  * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
-  html, body { height: 100%; background: #0f172a; color: #f8fafc; overflow: hidden; display: flex; flex-direction: column; }
-  header { background: #0b1220; border-bottom: 1px solid #1e293b; padding: 8px 10px; z-index: 1000; }
-  .brand { display: flex; align-items: center; gap: 7px; font-weight: 700; font-size: 16px; color: #38bdf8; margin-bottom: 7px; }
-  .dot { width: 10px; height: 10px; border-radius: 50%; background: #10b981; display: inline-block; box-shadow: 0 0 8px #10b981; }
-  .dot.err { background: #ef4444; box-shadow: 0 0 8px #ef4444; }
-  .toolbar { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
-  button, .file-btn {
-    background: #334155; color: #f8fafc; border: none; border-radius: 6px;
-    padding: 6px 10px; font-size: 12px; font-weight: 600; cursor: pointer;
-    display: inline-flex; align-items: center; justify-content: center; gap: 4px;
-  }
-  button.primary { background: #10b981; color: #fff; }
-  button.warn { background: #f59e0b; color: #0f172a; }
-  button.danger { background: #ef4444; color: #fff; }
-  button.active-map { background: #38bdf8; color: #0f172a; }
-  main { flex: 1; display: flex; overflow: hidden; min-height: 0; }
-  #mapWrap { flex: 1; position: relative; min-height: 220px; }
-  #map { width: 100%; height: 100%; z-index: 1; background: #1e293b; }
-  aside {
-    width: 340px; background: #0f172a; border-left: 1px solid #1e293b;
-    padding: 9px; display: flex; flex-direction: column; overflow: hidden;
-  }
-  .tabs { display: flex; gap: 5px; margin-bottom: 8px; overflow-x: auto; padding-bottom: 2px; flex-shrink: 0; }
-  .tabs button { flex: 1; white-space: nowrap; font-size: 11px; padding: 6px 7px; background: #1e293b; }
-  .tabs button.active { background: #38bdf8; color: #0f172a; }
-  .panel { flex: 1; overflow-y: auto; display: none; padding-right: 2px; }
-  .panel.active { display: block; }
-  .card {
-    background: #131c31; border: 1px solid #1e293b; border-radius: 9px;
-    padding: 10px; margin-bottom: 8px;
-  }
-  .card-top { display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px; }
-  .card-title { font-size: 14px; font-weight: 700; color: #f8fafc; }
-  .badge { font-size: 10px; font-weight: 700; padding: 2px 7px; border-radius: 4px; text-transform: uppercase; }
-  .badge.live { background: #065f46; color: #6ee7b7; }
-  .badge.off { background: #7f1d1d; color: #fca5a5; }
-  .meta { font-size: 11.5px; color: #94a3b8; line-height: 1.45; margin-bottom: 7px; }
-  .meta b { color: #e2e8f0; }
-  .actions { display: flex; flex-wrap: wrap; gap: 6px; }
-  .actions button { font-size: 11.5px; padding: 6px 10px; }
-  .empty { text-align: center; color: #64748b; font-size: 12px; padding: 18px 8px; }
-  .zone-bar, .replay-bar {
-    position: absolute; top: 8px; left: 8px; right: 8px; z-index: 900;
-    background: rgba(15, 23, 42, 0.95); border: 1px solid #334155;
-    border-radius: 8px; padding: 8px; display: none; flex-wrap: wrap; gap: 6px; align-items: center;
-  }
-  .zone-bar.show, .replay-bar.show { display: flex; }
-  .zone-bar input, .zone-bar select, .store-input {
-    background: #1e293b; color: #f8fafc; border: 1px solid #334155;
-    border-radius: 6px; padding: 6px 8px; font-size: 12px;
-  }
-  .store-input { width: 100%; margin: 6px 0 8px; }
-  .replay-bar { top: auto; bottom: 10px; }
-  .replay-bar input[type=range] { flex: 1; min-width: 110px; }
-  .tipper-label {
-    background: transparent !important; border: none !important; box-shadow: none !important;
-    color: #111827; font-weight: 800; font-size: 11px;
-    text-shadow: -1px -1px 0 #fff, 1px -1px 0 #fff, -1px 1px 0 #fff, 1px 1px 0 #fff;
-  }
-  @media (max-width: 760px) {
-    main { flex-direction: column; }
-    #mapWrap { flex: 1.25; }
-    aside { width: 100%; flex: 1; border-left: none; border-top: 1px solid #1e293b; }
-  }
-</style>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Tipper Manager</title>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <style>
+    :root {
+      --bg: #0b1220;
+      --card: #121c2f;
+      --card-2: #18253d;
+      --border: #243554;
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+      --blue: #38bdf8;
+      --green: #22c55e;
+      --yellow: #facc15;
+      --red: #ef4444;
+      --orange: #f59e0b;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+    body { background: var(--bg); color: var(--text); padding-bottom: 40px; }
+
+    /* Header */
+    .topbar {
+      padding: 12px 14px;
+      background: #0f172a;
+      border-bottom: 1px solid var(--border);
+      position: sticky; top: 0; z-index: 1000;
+    }
+    .brand-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+    .brand { display: flex; align-items: center; gap: 10px; }
+    .brand-icon {
+      width: 38px; height: 38px; border-radius: 10px;
+      background: linear-gradient(135deg, #1e293b, #334155);
+      display: grid; place-items: center; font-size: 20px; border: 1px solid var(--border);
+    }
+    .brand h1 { font-size: 18px; font-weight: 700; line-height: 1.1; }
+    .brand p { font-size: 11px; color: var(--muted); margin-top: 2px; }
+    .live-pill {
+      font-size: 12px; font-weight: 600; padding: 5px 10px; border-radius: 999px;
+      background: rgba(34,197,94,0.16); color: #4ade80; border: 1px solid rgba(34,197,94,0.4);
+      white-space: nowrap;
+    }
+    .live-pill.paused { background: rgba(245,158,11,0.16); color: #fbbf24; border-color: rgba(245,158,11,0.4); }
+
+    .toolbar { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+    .btn {
+      background: var(--card-2); color: var(--text); border: 1px solid var(--border);
+      padding: 7px 12px; border-radius: 10px; font-size: 12px; font-weight: 600;
+      cursor: pointer; display: inline-flex; align-items: center; gap: 5px;
+    }
+    .btn:active { transform: scale(0.97); }
+    .btn-gold { border-color: rgba(250,204,21,0.5); color: #fde047; }
+    .btn-blue { background: #0ea5e9; color: #04121f; border-color: #38bdf8; }
+    .btn-danger { background: rgba(239,68,68,0.18); color: #fca5a5; border-color: rgba(239,68,68,0.45); }
+
+    /* Map */
+    .map-wrap { position: relative; height: 300px; width: 100%; border-bottom: 1px solid var(--border); }
+    #map { height: 100%; width: 100%; background: #0f172a; }
+
+    /* Replay Overlay */
+    .replay-bar {
+      position: absolute; left: 10px; right: 10px; bottom: 10px; z-index: 600;
+      background: rgba(11,18,32,0.92); border: 1px solid var(--border);
+      border-radius: 14px; padding: 10px 12px; backdrop-filter: blur(8px);
+      display: none;
+    }
+    .replay-bar.show { display: block; }
+    .replay-top { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 6px; }
+    .replay-title { font-size: 13px; font-weight: 700; color: #7dd3fc; }
+    .replay-time { font-size: 11px; color: var(--muted); }
+    .replay-stats { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
+    .chip {
+      font-size: 12px; font-weight: 700; padding: 3px 9px; border-radius: 8px;
+      background: var(--card-2); border: 1px solid var(--border);
+    }
+    .chip.blue { color: #38bdf8; border-color: rgba(56,189,248,0.4); }
+    .chip.green { color: #4ade80; border-color: rgba(34,197,94,0.4); }
+    .replay-controls { display: flex; align-items: center; gap: 8px; }
+    .replay-controls input[type=range] { flex: 1; accent-color: #38bdf8; }
+    .replay-controls select {
+      background: var(--card-2); color: var(--text); border: 1px solid var(--border);
+      border-radius: 8px; padding: 5px 8px; font-size: 12px;
+    }
+
+    /* Tabs */
+    .tabs {
+      display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px;
+      padding: 10px 12px; background: #0f172a; border-bottom: 1px solid var(--border);
+    }
+    .tab {
+      text-align: center; padding: 9px 6px; border-radius: 10px; font-size: 13px; font-weight: 700;
+      color: var(--muted); background: transparent; border: 1px solid transparent; cursor: pointer;
+    }
+    .tab.active { background: #38bdf8; color: #04121f; }
+
+    .panel { display: none; padding: 12px; }
+    .panel.active { display: block; }
+
+    /* Filter row */
+    .filter-row { display: flex; gap: 8px; margin-bottom: 12px; }
+    .filter-row input {
+      flex: 1; background: var(--card); color: var(--text); border: 1px solid var(--border);
+      border-radius: 10px; padding: 10px 12px; font-size: 13px; outline: none;
+    }
+
+    /* Tipper Card */
+    .card {
+      background: var(--card); border: 1px solid var(--border); border-radius: 14px;
+      padding: 12px; margin-bottom: 12px;
+    }
+    .card-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; }
+    .name-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .unit-name { font-size: 16px; font-weight: 800; }
+    .badge {
+      font-size: 11px; font-weight: 800; padding: 2px 8px; border-radius: 6px;
+      letter-spacing: 0.3px;
+    }
+    .badge.moving { background: rgba(34,197,94,0.18); color: #4ade80; border: 1px solid rgba(34,197,94,0.4); }
+    .badge.stopped { background: rgba(148,163,184,0.18); color: #cbd5e1; border: 1px solid rgba(148,163,184,0.35); }
+    .badge.offline { background: rgba(239,68,68,0.18); color: #f87171; border: 1px solid rgba(239,68,68,0.4); }
+    .unit-sub { font-size: 12px; color: var(--muted); margin-top: 4px; }
+
+    .metrics { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 12px; }
+    .metric {
+      background: var(--bg); border: 1px solid var(--border); border-radius: 10px;
+      padding: 8px 6px; text-align: center;
+    }
+    .metric-label { font-size: 10px; color: var(--muted); font-weight: 700; letter-spacing: 0.4px; }
+    .metric-val { font-size: 15px; font-weight: 800; margin-top: 4px; }
+    .c-blue { color: #38bdf8; }
+    .c-green { color: #4ade80; }
+    .c-yellow { color: #facc15; }
+
+    .card-foot {
+      display: flex; justify-content: space-between; align-items: center;
+      margin-top: 10px; gap: 8px; flex-wrap: wrap;
+    }
+    .foot-info { font-size: 12px; color: var(--muted); }
+    .foot-info b { color: var(--text); }
+    .foot-actions { display: flex; gap: 6px; }
+
+    /* Modals */
+    .modal-bg {
+      position: fixed; inset: 0; background: rgba(2,6,23,0.8); z-index: 2000;
+      display: none; align-items: center; justify-content: center; padding: 14px;
+    }
+    .modal-bg.show { display: flex; }
+    .modal {
+      width: 100%; max-width: 440px; background: var(--card); border: 1px solid var(--border);
+      border-radius: 16px; padding: 16px; max-height: 90vh; overflow-y: auto;
+    }
+    .modal h2 { font-size: 16px; margin-bottom: 12px; }
+    .field { margin-bottom: 10px; }
+    .field label { display: block; font-size: 12px; color: var(--muted); margin-bottom: 4px; }
+    .field input, .field select, .field textarea {
+      width: 100%; background: var(--bg); color: var(--text); border: 1px solid var(--border);
+      border-radius: 10px; padding: 9px 10px; font-size: 13px;
+    }
+    .modal-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 12px; }
+    .empty { text-align: center; color: var(--muted); padding: 28px 12px; font-size: 13px; }
+    .hint { font-size: 11px; color: var(--muted); line-height: 1.4; margin-top: 4px; }
+  </style>
 </head>
 <body>
 
-<header>
-  <div class="brand">
-    <span class="dot" id="connDot"></span>
-    <span>Tipper Manager</span>
+  <!-- Top Bar -->
+  <div class="topbar">
+    <div class="brand-row">
+      <div class="brand">
+        <div class="brand-icon">🚛</div>
+        <div>
+          <h1>Tipper Manager</h1>
+          <p>Live GPS • Clean Distance • Avg Speed • Total Idle</p>
+        </div>
+      </div>
+      <div id="liveBadge" class="live-pill">● Live • --:--:--</div>
+    </div>
+    <div class="toolbar">
+      <button id="mapToggleBtn" class="btn">🛰 Satellite</button>
+      <button id="addZoneBtn" class="btn btn-gold">+ Zone</button>
+      <button id="soundBtn" class="btn">🔔 Sound ON</button>
+      <button id="pauseBtn" class="btn">⏸ Pause</button>
+      <button id="settingsBtn" class="btn">⚙ Settings</button>
+      <button id="resetShiftBtn" class="btn">🔄 Reset Shift</button>
+    </div>
   </div>
-  <div class="toolbar">
-    <button id="btnSat" class="active-map" onclick="setMapLayer('sat')">Satellite</button>
-    <button id="btnStreet" onclick="setMapLayer('street')">Street</button>
-    <button class="warn" onclick="startZoneDraw()">+ Zone</button>
-    <button id="btnSound" onclick="toggleSound()">Sound: ON</button>
-    <button onclick="fitAll()">Fit</button>
-  </div>
-</header>
 
-<main>
-  <div id="mapWrap">
+  <!-- Map -->
+  <div class="map-wrap">
     <div id="map"></div>
-
-    <div class="zone-bar" id="zoneBar">
-      <input type="text" id="zoneName" placeholder="Zone name (e.g. Loading Pit)" style="flex:1;min-width:120px;">
-      <select id="zoneType">
-        <option value="Loading">Loading</option>
-        <option value="Crusher">Crusher</option>
-        <option value="Boundary">Boundary</option>
-      </select>
-      <button class="primary" onclick="saveZone()">Save</button>
-      <button onclick="cancelZoneDraw()">Cancel</button>
-      <div style="width:100%;font-size:11px;color:#94a3b8;" id="zoneHint">Tap 3 or more corners on the map</div>
-    </div>
-
-    <div class="replay-bar" id="replayBar">
-      <button class="primary" id="btnPlayPause" onclick="toggleReplayPlay()">Play</button>
-      <input type="range" id="replaySlider" min="0" max="0" value="0" oninput="seekReplay(this.value)">
-      <select id="replaySpeed" onchange="updateReplaySpeed()">
-        <option value="1">1x</option>
-        <option value="2">2x</option>
-        <option value="5">5x</option>
-        <option value="10">10x</option>
-      </select>
-      <button class="danger" onclick="closeReplay()">X</button>
-      <div style="width:100%;font-size:11px;color:#cbd5e1;" id="replayInfo">Ready</div>
+    <div id="replayBar" class="replay-bar">
+      <div class="replay-top">
+        <div id="replayTitle" class="replay-title">Replay</div>
+        <div id="replayTime" class="replay-time">--:--:--</div>
+      </div>
+      <div class="replay-stats">
+        <span id="replayKm" class="chip blue">0.00 km</span>
+        <span id="replaySpeed" class="chip green">0.0 km/h</span>
+        <button id="closeReplayBtn" class="btn" style="padding:3px 9px; margin-left:auto;">✕</button>
+      </div>
+      <div class="replay-controls">
+        <button id="playPauseReplayBtn" class="btn btn-blue">▶ Play</button>
+        <input id="replaySlider" type="range" min="0" max="0" value="0" />
+        <select id="replayRate">
+          <option value="1">1x</option>
+          <option value="2">2x</option>
+          <option value="5">5x</option>
+          <option value="10">10x</option>
+        </select>
+      </div>
     </div>
   </div>
 
-  <aside>
-    <div class="tabs">
-      <button class="active" id="tabFleet" onclick="switchTab('fleet')">Fleet (0)</button>
-      <button id="tabTrips" onclick="switchTab('trips')">Trips (0)</button>
-      <button id="tabZones" onclick="switchTab('zones')">Zones (0)</button>
-      <button id="tabAlerts" onclick="switchTab('alerts')">Alerts (0)</button>
-      <button id="tabStore" onclick="switchTab('store')">Store</button>
+  <!-- Tabs -->
+  <div class="tabs">
+    <button class="tab active" data-tab="tippers">Tippers (<span id="tipperCount">0</span>)</button>
+    <button class="tab" data-tab="zones">Zones (<span id="zoneCount">0</span>)</button>
+    <button class="tab" data-tab="backup">Backup / KML</button>
+  </div>
+
+  <!-- Tippers Tab -->
+  <div id="tab-tippers" class="panel active">
+    <div class="filter-row">
+      <input id="searchInput" type="text" placeholder="Filter by Tipper ID or Name..." />
+      <button id="fitMapBtn" class="btn">Fit Map</button>
     </div>
+    <div id="tipperList"></div>
+  </div>
 
-    <div class="panel active" id="panelFleet"></div>
-    <div class="panel" id="panelTrips"></div>
-    <div class="panel" id="panelZones"></div>
-    <div class="panel" id="panelAlerts"></div>
+  <!-- Zones Tab -->
+  <div id="tab-zones" class="panel">
+    <div id="zoneList"></div>
+  </div>
 
-    <div class="panel" id="panelStore">
-      <div class="card">
-        <div class="card-title">Firebase Database URL</div>
-        <input class="store-input" id="fbUrlInput" type="text">
-        <div class="actions">
-          <button class="primary" onclick="saveFbUrl()">Save URL</button>
-          <button onclick="exportBackup()">Backup JSON</button>
-          <label class="file-btn">Restore JSON<input type="file" accept=".json" style="display:none" onchange="importBackup(event)"></label>
-        </div>
-      </div>
-      <div class="card">
-        <div class="card-title">Clear Local Alerts</div>
-        <div class="meta">Clears saved alert history from this browser only.</div>
-        <button class="danger" onclick="clearAlerts()">Clear Alerts</button>
+  <!-- Backup / KML Tab -->
+  <div id="tab-backup" class="panel">
+    <div class="card">
+      <h3 style="font-size:15px; margin-bottom:8px;">Export & Backup</h3>
+      <p class="hint" style="margin-bottom:12px;">
+        Export cleaned GPS tracks (with jump filtering applied) to KML for Google Earth, or download a JSON backup of your settings, zones, and tippers.
+      </p>
+      <div style="display:flex; flex-wrap:wrap; gap:8px;">
+        <button id="exportKmlBtn" class="btn btn-blue">⬇ Export KML</button>
+        <button id="exportJsonBtn" class="btn">⬇ Backup JSON</button>
+        <label class="btn" style="cursor:pointer;">
+          ⬆ Restore JSON
+          <input id="importJsonInput" type="file" accept=".json" style="display:none;" />
+        </label>
       </div>
     </div>
-  </aside>
-</main>
+  </div>
 
-<script>
-const DEFAULT_FB_URL = "https://tipper-tracking-default-rtdb.asia-southeast1.firebasedatabase.app";
-let FB_URL = (localStorage.getItem("tm_fb_url") || DEFAULT_FB_URL).replace(/\/+$/, "");
-let soundOn = localStorage.getItem("tm_sound") !== "off";
-let customNames = JSON.parse(localStorage.getItem("tm_names") || "{}");
-let alerts = JSON.parse(localStorage.getItem("tm_alerts") || "[]");
-let trips = JSON.parse(localStorage.getItem("tm_trips") || "[]");
-let deviceState = JSON.parse(localStorage.getItem("tm_state") || "{}");
-
-let devices = {};
-let zones = {};
-let markers = {};
-let zoneLayers = {};
-let didInitialFit = false;
-
-// Map setup
-const map = L.map("map", { zoomControl: true }).setView([15.2, 78.2], 13);
-const satLayer = L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}", {
-  maxZoom: 19, attribution: "Esri Satellite"
-}).addTo(map);
-const streetLayer = L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
-  maxZoom: 19, attribution: "OpenStreetMap"
-});
-
-function setMapLayer(type) {
-  if (type === "sat") {
-    map.removeLayer(streetLayer); satLayer.addTo(map);
-    document.getElementById("btnSat").classList.add("active-map");
-    document.getElementById("btnStreet").classList.remove("active-map");
-  } else {
-    map.removeLayer(satLayer); streetLayer.addTo(map);
-    document.getElementById("btnStreet").classList.add("active-map");
-    document.getElementById("btnSat").classList.remove("active-map");
-  }
-}
-
-function toggleSound() {
-  soundOn = !soundOn;
-  localStorage.setItem("tm_sound", soundOn ? "on" : "off");
-  document.getElementById("btnSound").textContent = "Sound: " + (soundOn ? "ON" : "OFF");
-}
-
-function beep() {
-  if (!soundOn) return;
-  try {
-    const ctx = new (window.AudioContext || window.webkitAudioContext)();
-    const osc = ctx.createOscillator();
-    osc.type = "sine"; osc.frequency.value = 880;
-    osc.connect(ctx.destination); osc.start();
-    setTimeout(() => { osc.stop(); ctx.close(); }, 250);
-  } catch (e) {}
-}
-
-function switchTab(name) {
-  ["fleet", "trips", "zones", "alerts", "store"].forEach(t => {
-    const cap = t.charAt(0).toUpperCase() + t.slice(1);
-    document.getElementById("tab" + cap).classList.toggle("active", t === name);
-    document.getElementById("panel" + cap).classList.toggle("active", t === name);
-  });
-}
-
-function getDisplayName(id, d) {
-  return customNames[id] || (d && (d.name || d.deviceName || d.driver)) || id;
-}
-
-function formatTime(ts) {
-  if (!ts) return "--:--:--";
-  const ms = ts > 1e12 ? ts : ts * 1000;
-  const dt = new Date(ms);
-  return isNaN(dt.getTime()) ? "--:--:--" : dt.toTimeString().slice(0, 8);
-}
-
-function getLatLng(d) {
-  if (!d) return null;
-  const lat = Number(d.lat ?? d.latitude);
-  const lng = Number(d.lon ?? d.lng ?? d.longitude);
-  if (isNaN(lat) || isNaN(lng) || (lat === 0 && lng === 0)) return null;
-  return [lat, lng];
-}
-
-function getSpeedKmh(d) {
-  const s = Number(d.speed ?? 0);
-  return isNaN(s) ? 0 : Math.round(s);
-}
-
-function getBattery(d) {
-  const b = d.batt ?? d.battery ?? d.batteryLevel;
-  return b === undefined || b === null ? "--" : Math.round(Number(b)) + "%";
-}
-
-function isOnline(d) {
-  const ts = Number(d.timestamp ?? d.time ?? d.updatedAt ?? 0);
-  if (!ts) return false;
-  const ms = ts > 1e12 ? ts : ts * 1000;
-  return (Date.now() - ms) < 3 * 60 * 1000;
-}
-
-function pointInPoly(pt, poly) {
-  const x = pt[0], y = pt[1];
-  let inside = false;
-  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
-    const xi = poly[i][0], yi = poly[i][1];
-    const xj = poly[j][0], yj = poly[j][1];
-    const intersect = ((yi > y) !== (yj > y)) && (x < (xj - xi) * (y - yi) / (yj - yi + 1e-12) + xi);
-    if (intersect) inside = !inside;
-  }
-  return inside;
-}
-
-function detectZone(pt) {
-  let matched = [];
-  for (const [zid, z] of Object.entries(zones)) {
-    if (Array.isArray(z.points) && z.points.length >= 3 && pointInPoly(pt, z.points)) {
-      matched.push(z);
-    }
-  }
-  return matched;
-}
-
-function addAlert(msg) {
-  const entry = { msg, time: new Date().toLocaleTimeString() };
-  alerts.unshift(entry);
-  if (alerts.length > 50) alerts = alerts.slice(0, 50);
-  localStorage.setItem("tm_alerts", JSON.stringify(alerts));
-  beep();
-  renderAlerts();
-}
-
-function checkTripsAndAlerts(id, d, pt, matchedZones) {
-  if (!deviceState[id]) deviceState[id] = { lastZoneType: "", idleSince: null, alertedIdle: false, outAlerted: false };
-  const st = deviceState[id];
-  const name = getDisplayName(id, d);
-
-  const loading = matchedZones.find(z => z.type === "Loading");
-  const crusher = matchedZones.find(z => z.type === "Crusher");
-  const hasBoundary = Object.values(zones).some(z => z.type === "Boundary" && Array.isArray(z.points) && z.points.length >= 3);
-  const inBoundary = matchedZones.some(z => z.type === "Boundary");
-
-  if (loading) st.lastZoneType = "Loading";
-  if (crusher && st.lastZoneType === "Loading") {
-    trips.unshift({ id, name, from: "Loading", to: crusher.name || "Crusher", time: new Date().toLocaleTimeString() });
-    if (trips.length > 200) trips = trips.slice(0, 200);
-    localStorage.setItem("tm_trips", JSON.stringify(trips));
-    st.lastZoneType = "Crusher";
-    renderTrips();
-  }
-
-  if (hasBoundary && !inBoundary) {
-    if (!st.outAlerted) {
-      addAlert(`${name} (${id}) left Boundary zone`);
-      st.outAlerted = true;
-    }
-  } else {
-    st.outAlerted = false;
-  }
-
-  const spd = getSpeedKmh(d);
-  if (isOnline(d) && spd < 2) {
-    if (!st.idleSince) st.idleSince = Date.now();
-    else if (!st.alertedIdle && (Date.now() - st.idleSince) > 10 * 60 * 1000) {
-      addAlert(`${name} (${id}) idle > 10 min`);
-      st.alertedIdle = true;
-    }
-  } else {
-    st.idleSince = null;
-    st.alertedIdle = false;
-  }
-
-  localStorage.setItem("tm_state", JSON.stringify(deviceState));
-}
-
-function getTripCount(id) {
-  return trips.filter(t => t.id === id).length;
-}
-
-// Sync from Firebase
-async function syncData() {
-  try {
-    const [devRes, zRes] = await Promise.all([
-      fetch(`${FB_URL}/devices.json`),
-      fetch(`${FB_URL}/zones.json`)
-    ]);
-    const devData = (await devRes.json()) || {};
-    const zData = (await zRes.json()) || {};
-    devices = devData;
-    zones = zData;
-    document.getElementById("connDot").classList.remove("err");
-    renderZones();
-    renderFleetAndMarkers();
-    if (!didInitialFit && Object.keys(markers).length > 0) {
-      fitAll();
-      didInitialFit = true;
-    }
-  } catch (e) {
-    document.getElementById("connDot").classList.add("err");
-  }
-}
-
-function renderFleetAndMarkers() {
-  const ids = Object.keys(devices);
-  // Remove stale markers for deleted devices
-  for (const mid of Object.keys(markers)) {
-    if (!devices[mid]) {
-      map.removeLayer(markers[mid]);
-      delete markers[mid];
-    }
-  }
-
-  const panel = document.getElementById("panelFleet");
-  document.getElementById("tabFleet").textContent = `Fleet (${ids.length})`;
-
-  if (ids.length === 0) {
-    panel.innerHTML = `<div class="empty">No tippers yet. Start tracking on a driver phone to see it live here.</div>`;
-    return;
-  }
-
-  let html = "";
-  ids.forEach(id => {
-    const d = devices[id];
-    const pt = getLatLng(d);
-    const name = getDisplayName(id, d);
-    const online = isOnline(d);
-    const spd = getSpeedKmh(d);
-    const batt = getBattery(d);
-    const ts = formatTime(d.timestamp ?? d.time ?? d.updatedAt);
-    const matched = pt ? detectZone(pt) : [];
-    const zoneLabel = matched.length ? matched.map(z => z.name || z.type).join(", ") : "Haul Road";
-    const tripCount = getTripCount(id);
-
-    if (pt) {
-      checkTripsAndAlerts(id, d, pt, matched);
-      const color = online ? "#10b981" : "#ef4444";
-      if (!markers[id]) {
-        markers[id] = L.circleMarker(pt, {
-          radius: 9, fillColor: color, color: "#fff", weight: 2.5, fillOpacity: 0.95
-        }).addTo(map);
-        markers[id].bindTooltip(escapeHtml(name), { permanent: true, direction: "right", offset: [8, 0], className: "tipper-label" });
-      } else {
-        markers[id].setLatLng(pt);
-        markers[id].setStyle({ fillColor: color });
-        markers[id].setTooltipContent(escapeHtml(name));
-      }
-      markers[id].bindPopup(
-        `<b>${escapeHtml(name)}</b><br>ID: ${escapeHtml(id)}<br>Speed: ${spd} km/h<br>Zone: ${escapeHtml(zoneLabel)}<br>Trips: ${tripCount}`
-      );
-    }
-
-    const safeId = escapeAttr(id);
-    html += `
-      <div class="card">
-        <div class="card-top">
-          <div class="card-title">${escapeHtml(name)}</div>
-          <span class="badge ${online ? "live" : "off"}">${online ? "LIVE" : "OFFLINE"}</span>
-        </div>
-        <div class="meta">
-          ID: <b>${escapeHtml(id)}</b> · ${spd} km/h · Batt: ${batt}<br>
-          Zone: ${escapeHtml(zoneLabel)} · Trips: <b>${tripCount}</b> · ${ts}
-        </div>
-        <div class="actions">
-          <button onclick="locateTipper('${safeId}')">Locate</button>
-          <button class="primary" onclick="startReplay('${safeId}')">Replay</button>
-          <button onclick="exportKml('${safeId}')">KML</button>
-          <button onclick="renameTipper('${safeId}')">Name</button>
-          <button class="danger" onclick="deleteTipper('${safeId}')">Delete</button>
-        </div>
-      </div>`;
-  });
-
-  panel.innerHTML = html;
-}
-
-function locateTipper(id) {
-  const m = markers[id];
-  if (!m) { alert("No GPS location yet for " + id); return; }
-  map.setView(m.getLatLng(), 17);
-  m.openPopup();
-}
-
-function fitAll() {
-  const group = Object.values(markers);
-  if (group.length === 0) return;
-  const fg = L.featureGroup(group);
-  map.fitBounds(fg.getBounds().pad(0.25), { maxZoom: 17 });
-}
-
-function renameTipper(id) {
-  const current = getDisplayName(id, devices[id]);
-  const next = prompt("Enter display name for ID " + id + ":", current);
-  if (next === null) return;
-  const trimmed = next.trim();
-  if (trimmed) customNames[id] = trimmed;
-  else delete customNames[id];
-  localStorage.setItem("tm_names", JSON.stringify(customNames));
-  renderFleetAndMarkers();
-}
-
-async function deleteTipper(id) {
-  const name = getDisplayName(id, devices[id]);
-  if (!confirm(`Delete "${name}" (ID: ${id}) permanently from map and Firebase?`)) return;
-  try {
-    await fetch(`${FB_URL}/devices/${encodeURIComponent(id)}.json`, { method: "DELETE" });
-    await fetch(`${FB_URL}/history/${encodeURIComponent(id)}.json`, { method: "DELETE" });
-    if (markers[id]) { map.removeLayer(markers[id]); delete markers[id]; }
-    delete devices[id];
-    delete customNames[id];
-    delete deviceState[id];
-    localStorage.setItem("tm_names", JSON.stringify(customNames));
-    localStorage.setItem("tm_state", JSON.stringify(deviceState));
-    renderFleetAndMarkers();
-  } catch (e) {
-    alert("Delete failed: " + e.message);
-  }
-}
-
-// KML Export
-async function exportKml(id) {
-  try {
-    const res = await fetch(`${FB_URL}/history/${encodeURIComponent(id)}.json`);
-    const hist = (await res.json()) || {};
-    const pts = Object.values(hist).map(getLatLng).filter(Boolean);
-    if (pts.length === 0) { alert("No history points found for " + id); return; }
-    const coords = pts.map(p => `${p[1]},${p[0]},0`).join(" ");
-    const kml = `<?xml version="1.0" encoding="UTF-8"?><kml xmlns="http://www.opengis.net/kml/2.2"><Document><name>${escapeHtml(getDisplayName(id, devices[id]))}</name><Placemark><name>${escapeHtml(id)}</name><LineString><coordinates>${coords}</coordinates></LineString></Placemark></Document></kml>`;
-    downloadFile(`${id}-route.kml`, kml, "application/vnd.google-earth.kml+xml");
-  } catch (e) {
-    alert("KML export failed: " + e.message);
-  }
-}
-
-// Route Replay
-let replayPoints = [];
-let replayIdx = 0;
-let replayTimer = null;
-let replayLine = null;
-let replayMarker = null;
-
-async function startReplay(id) {
-  try {
-    const res = await fetch(`${FB_URL}/history/${encodeURIComponent(id)}.json`);
-    const hist = (await res.json()) || {};
-    replayPoints = Object.values(hist)
-      .map(p => ({ ll: getLatLng(p), speed: getSpeedKmh(p), ts: p.timestamp ?? p.time ?? 0 }))
-      .filter(p => p.ll)
-      .sort((a, b) => Number(a.ts) - Number(b.ts));
-
-    if (replayPoints.length === 0) { alert("No history points yet for " + id); return; }
-
-    closeReplay();
-    replayLine = L.polyline(replayPoints.map(p => p.ll), { color: "#38bdf8", weight: 4 }).addTo(map);
-    replayMarker = L.circleMarker(replayPoints[0].ll, { radius: 8, color: "#fff", fillColor: "#f59e0b", fillOpacity: 1, weight: 2 }).addTo(map);
-    map.fitBounds(replayLine.getBounds().pad(0.2));
-
-    const slider = document.getElementById("replaySlider");
-    slider.max = replayPoints.length - 1;
-    slider.value = 0;
-    replayIdx = 0;
-    document.getElementById("replayBar").classList.add("show");
-    document.getElementById("btnPlayPause").textContent = "Play";
-    updateReplayInfo();
-  } catch (e) {
-    alert("Replay load failed: " + e.message);
-  }
-}
-
-function updateReplayInfo() {
-  const p = replayPoints[replayIdx];
-  if (!p) return;
-  document.getElementById("replayInfo").textContent =
-    `Point ${replayIdx + 1}/${replayPoints.length} · ${p.speed} km/h · ${formatTime(p.ts)}`;
-}
-
-function seekReplay(val) {
-  replayIdx = Number(val);
-  const p = replayPoints[replayIdx];
-  if (p && replayMarker) replayMarker.setLatLng(p.ll);
-  updateReplayInfo();
-}
-
-function toggleReplayPlay() {
-  if (replayTimer) {
-    clearInterval(replayTimer);
-    replayTimer = null;
-    document.getElementById("btnPlayPause").textContent = "Play";
-    return;
-  }
-  if (replayIdx >= replayPoints.length - 1) replayIdx = 0;
-  document.getElementById("btnPlayPause").textContent = "Pause";
-  const spd = Number(document.getElementById("replaySpeed").value) || 1;
-  replayTimer = setInterval(() => {
-    if (replayIdx >= replayPoints.length - 1) {
-      toggleReplayPlay();
-      return;
-    }
-    replayIdx++;
-    document.getElementById("replaySlider").value = replayIdx;
-    seekReplay(replayIdx);
-  }, Math.max(80, 1000 / spd));
-}
-
-function updateReplaySpeed() {
-  if (replayTimer) {
-    toggleReplayPlay();
-    toggleReplayPlay();
-  }
-}
-
-function closeReplay() {
-  if (replayTimer) { clearInterval(replayTimer); replayTimer = null; }
-  if (replayLine) { map.removeLayer(replayLine); replayLine = null; }
-  if (replayMarker) { map.removeLayer(replayMarker); replayMarker = null; }
-  document.getElementById("replayBar").classList.remove("show");
-}
-
-// Geofence Zone drawing
-let drawingZone = false;
-let draftPts = [];
-let draftPoly = null;
-
-function startZoneDraw() {
-  drawingZone = true;
-  draftPts = [];
-  if (draftPoly) { map.removeLayer(draftPoly); draftPoly = null; }
-  document.getElementById("zoneBar").classList.add("show");
-  document.getElementById("zoneName").value = "";
-  document.getElementById("zoneHint").textContent = "Tap 3 or more corners on the map";
-}
-
-function cancelZoneDraw() {
-  drawingZone = false;
-  draftPts = [];
-  if (draftPoly) { map.removeLayer(draftPoly); draftPoly = null; }
-  document.getElementById("zoneBar").classList.remove("show");
-}
-
-map.on("click", e => {
-  if (!drawingZone) return;
-  draftPts.push([e.latlng.lat, e.latlng.lng]);
-  if (draftPoly) map.removeLayer(draftPoly);
-  draftPoly = L.polygon(draftPts, { color: "#f59e0b", fillOpacity: 0.2 }).addTo(map);
-  document.getElementById("zoneHint").textContent = `${draftPts.length} corner(s) placed`;
-});
-
-async function saveZone() {
-  const name = document.getElementById("zoneName").value.trim();
-  const type = document.getElementById("zoneType").value;
-  if (!name) { alert("Enter a zone name"); return; }
-  if (draftPts.length < 3) { alert("Tap at least 3 corners on the map"); return; }
-  try {
-    await fetch(`${FB_URL}/zones.json`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ name, type, points: draftPts, createdAt: Date.now() })
-    });
-    cancelZoneDraw();
-    syncData();
-  } catch (e) {
-    alert("Failed to save zone: " + e.message);
-  }
-}
-
-async function deleteZone(zid) {
-  const z = zones[zid];
-  if (!confirm(`Delete zone "${(z && z.name) || zid}"?`)) return;
-  await fetch(`${FB_URL}/zones/${encodeURIComponent(zid)}.json`, { method: "DELETE" });
-  syncData();
-}
-
-function renderZones() {
-  for (const lid of Object.keys(zoneLayers)) {
-    map.removeLayer(zoneLayers[lid]);
-    delete zoneLayers[lid];
-  }
-  const ids = Object.keys(zones);
-  document.getElementById("tabZones").textContent = `Zones (${ids.length})`;
-  const panel = document.getElementById("panelZones");
-  if (ids.length === 0) {
-    panel.innerHTML = `<div class="empty">No zones yet. Tap "+ Zone" above to draw one.</div>`;
-    return;
-  }
-  const colors = { Loading: "#38bdf8", Crusher: "#f59e0b", Boundary: "#10b981" };
-  let html = "";
-  ids.forEach(zid => {
-    const z = zones[zid];
-    const c = colors[z.type] || "#94a3b8";
-    if (Array.isArray(z.points) && z.points.length >= 3) {
-      zoneLayers[zid] = L.polygon(z.points, { color: c, weight: 2, fillOpacity: 0.14 }).addTo(map);
-      zoneLayers[zid].bindTooltip(`${z.name || z.type} (${z.type})`);
-    }
-    html += `
-      <div class="card">
-        <div class="card-top">
-          <div class="card-title">${escapeHtml(z.name || z.type)}</div>
-          <span class="badge live" style="background:${c}22;color:${c}">${escapeHtml(z.type || "Zone")}</span>
-        </div>
-        <div class="meta">${(z.points || []).length} corners</div>
-        <div class="actions">
-          <button class="danger" onclick="deleteZone('${escapeAttr(zid)}')">Delete</button>
-        </div>
-      </div>`;
-  });
-  panel.innerHTML = html;
-}
-
-function renderTrips() {
-  document.getElementById("tabTrips").textContent = `Trips (${trips.length})`;
-  const panel = document.getElementById("panelTrips");
-  if (trips.length === 0) {
-    panel.innerHTML = `<div class="empty">No trips counted yet. Add a Loading and Crusher zone to auto-count.</div>`;
-    return;
-  }
-  panel.innerHTML = trips.map(t => `
-    <div class="card">
-      <div class="card-top">
-        <div class="card-title">${escapeHtml(t.name)} (${escapeHtml(t.id)})</div>
-        <span class="badge live">+1 TRIP</span>
+  <!-- Settings Modal -->
+  <div id="settingsModal" class="modal-bg">
+    <div class="modal">
+      <h2>Tracking Settings</h2>
+      <div class="field">
+        <label>Firebase Realtime Database URL (optional)</label>
+        <input id="firebaseUrlInput" type="text" placeholder="https://your-project-default-rtdb.firebaseio.com" />
+        <div class="hint">Reads <code>/tippers</code> and <code>/history/{id}</code> from Firebase if set. Leave blank for local browser GPS / demo mode.</div>
       </div>
-      <div class="meta">${escapeHtml(t.from)} → ${escapeHtml(t.to)} · ${escapeHtml(t.time)}</div>
-    </div>`).join("");
-}
+      <div class="field">
+        <label>Speed Unit From GPS Feed</label>
+        <select id="speedUnitSelect">
+          <option value="knots">Knots (Traccar default → × 1.852)</option>
+          <option value="ms">Meters/sec (Browser GPS → × 3.6)</option>
+          <option value="kmh">Already km/h</option>
+        </select>
+      </div>
+      <div class="field">
+        <label>Max Valid Jump Speed (km/h)</label>
+        <input id="maxSpeedInput" type="number" value="80" min="20" max="150" />
+        <div class="hint">Filters GPS teleport spikes above this speed so Replay km never inflates.</div>
+      </div>
+      <div class="field">
+        <label>Min Move Distance (meters)</label>
+        <input id="minDistInput" type="number" value="5" min="1" max="50" />
+        <div class="hint">Ignores stationary GPS jitter smaller than this distance.</div>
+      </div>
+      <div class="field">
+        <label>Offline Timeout (seconds)</label>
+        <input id="offlineSecInput" type="number" value="120" min="30" max="600" />
+      </div>
+      <div class="modal-actions">
+        <button id="cancelSettingsBtn" class="btn">Cancel</button>
+        <button id="saveSettingsBtn" class="btn btn-blue">Save Settings</button>
+      </div>
+    </div>
+  </div>
 
-function renderAlerts() {
-  document.getElementById("tabAlerts").textContent = `Alerts (${alerts.length})`;
-  const panel = document.getElementById("panelAlerts");
-  if (alerts.length === 0) {
-    panel.innerHTML = `<div class="empty">No alerts yet.</div>`;
-    return;
-  }
-  panel.innerHTML = alerts.map(a => `
-    <div class="card">
-      <div class="meta" style="margin:0;"><b style="color:#fca5a5;">${escapeHtml(a.time)}</b> — ${escapeHtml(a.msg)}</div>
-    </div>`).join("");
-}
+  <!-- Add Zone Modal -->
+  <div id="zoneModal" class="modal-bg">
+    <div class="modal">
+      <h2>Add Geofence Zone</h2>
+      <div class="field">
+        <label>Zone Name</label>
+        <input id="zoneNameInput" type="text" placeholder="e.g., Loading Point A" />
+      </div>
+      <div class="field">
+        <label>Type</label>
+        <select id="zoneTypeInput">
+          <option value="loading">Loading</option>
+          <option value="crusher">Crusher</option>
+          <option value="boundary">Boundary</option>
+        </select>
+      </div>
+      <div class="field">
+        <label>Radius (meters)</label>
+        <input id="zoneRadiusInput" type="number" value="80" min="10" max="1000" />
+      </div>
+      <div class="hint">Zone will be placed at the current center of the map.</div>
+      <div class="modal-actions">
+        <button id="cancelZoneBtn" class="btn">Cancel</button>
+        <button id="saveZoneBtn" class="btn btn-blue">Add Zone</button>
+      </div>
+    </div>
+  </div>
 
-function clearAlerts() {
-  alerts = [];
-  localStorage.setItem("tm_alerts", "[]");
-  renderAlerts();
-}
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script>
+    // ---------- Persistent State ----------
+    const STORE_KEY = 'tipper_manager_v3';
+    const defaultState = {
+      settings: {
+        firebaseUrl: '',
+        speedUnit: 'knots', // 'knots' | 'ms' | 'kmh'
+        maxValidKmh: 80,
+        minMoveMeters: 5,
+        offlineSeconds: 120,
+        soundOn: true,
+        shiftStartTs: new Date().setHours(0, 0, 0, 0)
+      },
+      zones: [],
+      tippers: {} // { [id]: { id, name, rawPoints: [{lat, lon, speed, ts}] } }
+    };
 
-function saveFbUrl() {
-  const val = document.getElementById("fbUrlInput").value.trim().replace(/\/+$/, "");
-  if (!val) return;
-  FB_URL = val;
-  localStorage.setItem("tm_fb_url", FB_URL);
-  syncData();
-  alert("Firebase URL saved.");
-}
+    let state = loadState();
+    let paused = false;
+    let mapMode = 'satellite';
+    let markers = {};
+    let zoneCircles = {};
+    let replayPolyline = null;
+    let replayMarker = null;
+    let replayTimer = null;
+    let activeReplay = null; // { id, name, points: [] }
+    let replayIdx = 0;
 
-function exportBackup() {
-  const data = { devices, zones, customNames, trips, alerts };
-  downloadFile("tipper-manager-backup.json", JSON.stringify(data, null, 2), "application/json");
-}
-
-function importBackup(ev) {
-  const file = ev.target.files[0];
-  if (!file) return;
-  const r = new FileReader();
-  r.onload = () => {
-    try {
-      const data = JSON.parse(r.result);
-      if (data.customNames) { customNames = data.customNames; localStorage.setItem("tm_names", JSON.stringify(customNames)); }
-      if (data.trips) { trips = data.trips; localStorage.setItem("tm_trips", JSON.stringify(trips)); }
-      if (data.alerts) { alerts = data.alerts; localStorage.setItem("tm_alerts", JSON.stringify(alerts)); }
-      renderTrips(); renderAlerts(); renderFleetAndMarkers();
-      alert("Backup restored.");
-    } catch (e) { alert("Invalid JSON file."); }
-  };
-  r.readAsText(file);
-}
-
-function downloadFile(filename, text, mime) {
-  const blob = new Blob([text], { type: mime });
-  const a = document.createElement("a");
-  a.href = URL.createObjectURL(blob);
-  a.download = filename;
-  a.click();
-  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
-}
-
-function escapeHtml(s) {
-  return String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
-}
-function escapeAttr(s) {
-  return String(s ?? "").replace(/\\/g, "\\\\").replace(/'/g, "\\'");
-}
-
-// Init
-document.getElementById("btnSound").textContent = "Sound: " + (soundOn ? "ON" : "OFF");
-document.getElementById("fbUrlInput").value = FB_URL;
-renderTrips();
-renderAlerts();
-syncData();
-setInterval(syncData, 3000);
-</script>
-</body>
-</html>
+    function loadState()
