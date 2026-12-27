@@ -1,0 +1,586 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+<title>Tipper Tracking Manager</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; font-family: system-ui, -apple-system, sans-serif; }
+  body { background: #0f172a; color: #f8fafc; height: 100vh; display: flex; flex-direction: column; overflow: hidden; }
+  header {
+    background: #1e293b; padding: 8px 12px; display: flex; align-items: center; justify-content: space-between;
+    border-bottom: 1px solid #334155; gap: 6px; flex-wrap: wrap;
+  }
+  .brand { font-weight: 700; font-size: 14px; color: #38bdf8; display: flex; align-items: center; gap: 7px; }
+  .dot { width: 9px; height: 9px; border-radius: 50%; background: #ef4444; display: inline-block; }
+  .dot.live { background: #10b981; }
+  .btn-row { display: flex; gap: 5px; flex-wrap: wrap; align-items: center; }
+  button, .file-btn {
+    background: #334155; color: #f8fafc; border: none; padding: 5px 9px; border-radius: 6px;
+    font-size: 11px; font-weight: 600; cursor: pointer; display: inline-flex; align-items: center;
+  }
+  button.primary { background: #10b981; color: #052e16; }
+  button.warn { background: #f59e0b; color: #1e293b; }
+  button.danger { background: #ef4444; color: #fff; }
+  button.active-map { background: #38bdf8; color: #0f172a; }
+  main { flex: 1; display: flex; overflow: hidden; position: relative; }
+  #map { flex: 1; height: 100%; z-index: 1; }
+  aside {
+    width: 320px; background: #1e293b; border-left: 1px solid #334155; overflow-y: auto;
+    padding: 9px; display: flex; flex-direction: column; gap: 8px; z-index: 2;
+  }
+  @media (max-width: 768px) {
+    main { flex-direction: column; }
+    #map { height: 52%; flex: none; }
+    aside { width: 100%; height: 48%; border-left: none; border-top: 1px solid #334155; }
+  }
+  .tabs { display: flex; gap: 3px; }
+  .tabs button { flex: 1; font-size: 10.5px; padding: 6px 2px; }
+  .tabs button.active { background: #38bdf8; color: #0f172a; }
+  .card {
+    background: #0f172a; border: 1px solid #334155; border-radius: 8px; padding: 8px;
+    font-size: 12px; display: flex; flex-direction: column; gap: 5px;
+  }
+  .row { display: flex; justify-content: space-between; align-items: center; gap: 6px; }
+  .badge { font-size: 10px; font-weight: 700; padding: 2px 6px; border-radius: 4px; }
+  .b-moving { background: #065f46; color: #6ee7b7; }
+  .b-idle { background: #78350f; color: #fde68a; }
+  .b-offline { background: #7f1d1d; color: #fca5a5; }
+  .muted { color: #94a3b8; font-size: 11px; }
+  #drawBar, #replayBar {
+    display: none; background: #f59e0b; color: #0f172a; padding: 7px 10px; font-size: 11px;
+    font-weight: 700; align-items: center; justify-content: space-between; gap: 6px; flex-wrap: wrap;
+  }
+  #replayBar { background: #0284c7; color: #fff; }
+  #drawBar input, #drawBar select, #replayBar select {
+    padding: 4px 6px; border-radius: 4px; border: none; font-size: 11px;
+  }
+  .empty { color: #64748b; text-align: center; padding: 16px 8px; font-size: 12px; line-height: 1.5; }
+  #alertToast {
+    display: none; position: fixed; top: 56px; left: 50%; transform: translateX(-50%);
+    background: #dc2626; color: #fff; padding: 8px 14px; border-radius: 8px; z-index: 9999;
+    font-size: 12px; font-weight: 700; box-shadow: 0 4px 16px rgba(0,0,0,0.4);
+  }
+  input[type="range"] { flex: 1; min-width: 90px; }
+</style>
+</head>
+<body>
+<header>
+  <div class="brand"><span class="dot" id="connDot"></span>Tipper Manager</div>
+  <div class="btn-row">
+    <button id="btnSat" class="active-map">Satellite</button>
+    <button id="btnStreet">Street</button>
+    <button id="btnDraw" class="warn">+ Zone</button>
+    <button id="btnSound">Sound: ON</button>
+    <button id="btnFit">Fit</button>
+  </div>
+</header>
+
+<div id="drawBar">
+  <span>Tap map (<b id="ptCount">0</b> pts)</span>
+  <div style="display:flex;gap:5px;flex-wrap:wrap;">
+    <input id="zoneName" placeholder="Zone name" style="width:100px;" />
+    <select id="zoneType">
+      <option value="loading">Loading</option>
+      <option value="crusher">Crusher</option>
+      <option value="boundary">Boundary</option>
+    </select>
+    <button id="btnSaveZone" class="primary">Save</button>
+    <button id="btnCancelZone" class="danger">Cancel</button>
+  </div>
+</div>
+
+<div id="replayBar">
+  <span id="replayInfo">Replay</span>
+  <div style="display:flex;gap:5px;align-items:center;flex:1;flex-wrap:wrap;">
+    <button id="btnReplayPlay" class="primary">Play</button>
+    <input type="range" id="replaySlider" min="0" max="0" value="0" />
+    <select id="replaySpeed">
+      <option value="500">1x</option>
+      <option value="250" selected>2x</option>
+      <option value="100">5x</option>
+      <option value="40">10x</option>
+    </select>
+    <button id="btnReplayClose" class="danger">Close</button>
+  </div>
+</div>
+
+<div id="alertToast"></div>
+
+<main>
+  <div id="map"></div>
+  <aside>
+    <div class="tabs">
+      <button data-tab="fleet" class="active">Fleet (<span id="cntFleet">0</span>)</button>
+      <button data-tab="trips">Trips (<span id="cntTrips">0</span>)</button>
+      <button data-tab="zones">Zones (<span id="cntZones">0</span>)</button>
+      <button data-tab="alerts">Alerts (<span id="cntAlerts">0</span>)</button>
+      <button data-tab="storage">Store</button>
+    </div>
+    <div id="panel"></div>
+  </aside>
+</main>
+
+<script>
+const DB_URL = "https://tipper-tracking-default-rtdb.asia-southeast1.firebasedatabase.app";
+const IDLE_ALERT_MS = 10 * 60 * 1000;
+
+const map = L.map('map').setView([15.07, 78.14], 14);
+
+const satLayer = L.layerGroup([
+  L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {
+    maxZoom: 19, attribution: 'Esri Satellite'
+  }),
+  L.tileLayer('https://services.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}', {
+    maxZoom: 19
+  })
+]).addTo(map);
+
+const streetLayer = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+  maxZoom: 19, attribution: 'OpenStreetMap'
+});
+
+document.getElementById('btnSat').onclick = () => {
+  if (map.hasLayer(streetLayer)) map.removeLayer(streetLayer);
+  if (!map.hasLayer(satLayer)) satLayer.addTo(map);
+  document.getElementById('btnSat').classList.add('active-map');
+  document.getElementById('btnStreet').classList.remove('active-map');
+};
+document.getElementById('btnStreet').onclick = () => {
+  if (map.hasLayer(satLayer)) map.removeLayer(satLayer);
+  if (!map.hasLayer(streetLayer)) streetLayer.addTo(map);
+  document.getElementById('btnStreet').classList.add('active-map');
+  document.getElementById('btnSat').classList.remove('active-map');
+};
+
+let devices = {};
+let geofences = {};
+let trips = [];
+let alerts = [];
+let devState = {};
+let markers = {};
+let fenceLayers = [];
+let replayLine = null, replayMarker = null, replayPoints = [], replayIndex = 0, replayTimer = null;
+let currentTab = 'fleet';
+let soundOn = true;
+let drawing = false, drawPoints = [], drawPreview = null;
+let fittedOnce = false;
+
+function beep() {
+  if (!soundOn) return;
+  try {
+    const ctx = new (window.AudioContext || window.webkitAudioContext)();
+    const osc = ctx.createOscillator();
+    osc.type = 'sine';
+    osc.frequency.value = 880;
+    osc.connect(ctx.destination);
+    osc.start();
+    setTimeout(() => { osc.stop(); ctx.close(); }, 350);
+  } catch (e) {}
+}
+
+function showToast(msg) {
+  const el = document.getElementById('alertToast');
+  el.textContent = msg;
+  el.style.display = 'block';
+  setTimeout(() => { el.style.display = 'none'; }, 4500);
+}
+
+function pointInPolygon(lat, lon, polygon) {
+  if (!Array.isArray(polygon) || polygon.length < 3) return false;
+  let inside = false;
+  for (let i = 0, j = polygon.length - 1; i < polygon.length; j = i++) {
+    const xi = polygon[i][0], yi = polygon[i][1];
+    const xj = polygon[j][0], yj = polygon[j][1];
+    const intersect = ((yi > lon) !== (yj > lon)) &&
+      (lat < ((xj - xi) * (lon - yi)) / ((yj - yi) || 1e-12) + xi);
+    if (intersect) inside = !inside;
+  }
+  return inside;
+}
+
+function getStatus(dev) {
+  const ageMs = Date.now() - (dev.lastTs || 0);
+  if (ageMs > 5 * 60 * 1000) return 'offline';
+  if ((dev.speedKmh || 0) >= 3) return 'moving';
+  return 'idle';
+}
+
+function fmtTime(ts) {
+  if (!ts) return '-';
+  return new Date(ts).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+}
+
+async function fbGet(path) {
+  const res = await fetch(`${DB_URL}/${path}.json`);
+  if (!res.ok) throw new Error('HTTP ' + res.status);
+  return await res.json();
+}
+async function fbPut(path, data) {
+  return fetch(`${DB_URL}/${path}.json`, {
+    method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data)
+  });
+}
+async function fbPost(path, data) {
+  return fetch(`${DB_URL}/${path}.json`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data)
+  });
+}
+async function fbDelete(path) {
+  return fetch(`${DB_URL}/${path}.json`, { method: 'DELETE' });
+}
+
+function pushAlert(type, dev, message) {
+  const a = { type, deviceId: dev.id, deviceName: dev.name || dev.id, message, ts: Date.now() };
+  alerts.unshift(a);
+  if (alerts.length > 100) alerts.length = 100;
+  fbPost('alerts', a).catch(() => {});
+  beep();
+  showToast(message);
+}
+
+function checkZonesAndAlerts(dev) {
+  if (!dev.id || typeof dev.lat !== 'number' || typeof dev.lon !== 'number') return;
+  const st = devState[dev.id] || { lastMoveTs: dev.lastTs || Date.now(), inLoading: null, idleAlerted: false, outAlerted: false };
+  const fences = Object.values(geofences || {});
+
+  if ((dev.speedKmh || 0) >= 3) {
+    st.lastMoveTs = dev.lastTs || Date.now();
+    st.idleAlerted = false;
+  } else {
+    const idleMs = Date.now() - (st.lastMoveTs || Date.now());
+    if (idleMs >= IDLE_ALERT_MS && (Date.now() - (dev.lastTs || 0)) < 30 * 60 * 1000 && !st.idleAlerted) {
+      st.idleAlerted = true;
+      pushAlert('idle', dev, `${dev.name || dev.id} idle for ${Math.floor(idleMs / 60000)} min`);
+    }
+  }
+
+  const boundaries = fences.filter((g) => g.type === 'boundary');
+  if (boundaries.length > 0) {
+    const inside = boundaries.some((g) => pointInPolygon(dev.lat, dev.lon, g.points));
+    if (!inside && !st.outAlerted) {
+      st.outAlerted = true;
+      pushAlert('geofence', dev, `${dev.name || dev.id} left site boundary`);
+    } else if (inside) {
+      st.outAlerted = false;
+    }
+  }
+
+  const loading = fences.find((g) => g.type === 'loading' && pointInPolygon(dev.lat, dev.lon, g.points));
+  const crusher = fences.find((g) => g.type === 'crusher' && pointInPolygon(dev.lat, dev.lon, g.points));
+  if (loading) {
+    st.inLoading = { name: loading.name, ts: dev.lastTs || Date.now() };
+    dev.lastZone = loading.name;
+  } else if (crusher) {
+    dev.lastZone = crusher.name;
+    if (st.inLoading) {
+      const trip = {
+        deviceId: dev.id,
+        deviceName: dev.name || dev.id,
+        loadingZone: st.inLoading.name,
+        crusherZone: crusher.name,
+        loadedAt: st.inLoading.ts,
+        unloadedAt: dev.lastTs || Date.now()
+      };
+      trips.unshift(trip);
+      st.inLoading = null;
+      fbPost('trips', trip).catch(() => {});
+    }
+  } else {
+    dev.lastZone = 'Haul Road';
+  }
+  devState[dev.id] = st;
+}
+
+function updateMarker(dev) {
+  const st = getStatus(dev);
+  const color = st === 'moving' ? '#10b981' : (st === 'idle' ? '#f59e0b' : '#ef4444');
+  const html = `<div style="background:${color};color:#0f172a;font-weight:800;font-size:11px;padding:3px 7px;border-radius:12px;border:2px solid #fff;white-space:nowrap;box-shadow:0 2px 6px rgba(0,0,0,0.5);">${dev.name || dev.id}</div>`;
+  const icon = L.divIcon({ html, className: '', iconAnchor: [24, 12] });
+  if (markers[dev.id]) markers[dev.id].setLatLng([dev.lat, dev.lon]).setIcon(icon);
+  else markers[dev.id] = L.marker([dev.lat, dev.lon], { icon }).addTo(map);
+  const tripCount = trips.filter((t) => t.deviceId === dev.id).length;
+  markers[dev.id].bindPopup(
+    `<b>${dev.name || dev.id}</b><br/>ID: ${dev.id}<br/>Speed: ${dev.speedKmh || 0} km/h<br/>Zone: ${dev.lastZone || '-'}<br/>Trips: ${tripCount}`
+  );
+}
+
+function renderGeofences() {
+  fenceLayers.forEach((l) => map.removeLayer(l));
+  fenceLayers = [];
+  const colors = { loading: '#38bdf8', crusher: '#f59e0b', boundary: '#10b981' };
+  Object.entries(geofences || {}).forEach(([id, g]) => {
+    if (!g || !Array.isArray(g.points)) return;
+    const poly = L.polygon(g.points, {
+      color: colors[g.type] || '#38bdf8',
+      fillOpacity: g.type === 'boundary' ? 0.05 : 0.22,
+      weight: 2
+    }).addTo(map).bindTooltip(`${g.name} (${g.type})`);
+    fenceLayers.push(poly);
+  });
+}
+
+function renderPanel() {
+  const devList = Object.values(devices || {});
+  const zoneEntries = Object.entries(geofences || {});
+  document.getElementById('cntFleet').textContent = devList.length;
+  document.getElementById('cntTrips').textContent = trips.length;
+  document.getElementById('cntZones').textContent = zoneEntries.length;
+  document.getElementById('cntAlerts').textContent = alerts.length;
+  const panel = document.getElementById('panel');
+
+  if (currentTab === 'fleet') {
+    if (!devList.length) {
+      panel.innerHTML = `<div class="empty">No tippers live yet.<br/><br/>In <b>Tipper Tracking Client</b> APK, set Server URL to:<br/><code style="color:#38bdf8;word-break:break-all;">${DB_URL}</code></div>`;
+      return;
+    }
+    panel.innerHTML = devList.map((d) => {
+      const st = getStatus(d);
+      const bClass = st === 'moving' ? 'b-moving' : (st === 'idle' ? 'b-idle' : 'b-offline');
+      const tc = trips.filter((t) => t.deviceId === d.id).length;
+      return `<div class="card">
+        <div class="row"><b>${d.name || d.id}</b><span class="badge ${bClass}">${st.toUpperCase()}</span></div>
+        <div class="muted">ID: ${d.id} · ${d.speedKmh || 0} km/h · Batt: ${d.batt >= 0 ? d.batt + '%' : '-'}</div>
+        <div class="muted">Zone: ${d.lastZone || '-'} · Trips: <b>${tc}</b> · ${fmtTime(d.lastTs)}</div>
+        <div class="btn-row">
+          <button onclick="focusDev('${d.id}')">Locate</button>
+          <button class="primary" onclick="replayDev('${d.id}')">Replay</button>
+          <button onclick="exportKml('${d.id}')">KML</button>
+          <button onclick="renameDev('${d.id}')">Name</button>
+        </div>
+      </div>`;
+    }).join('');
+  } else if (currentTab === 'trips') {
+    if (!trips.length) {
+      panel.innerHTML = `<div class="empty">No trips counted yet.<br/>Add a <b>Loading</b> and a <b>Crusher</b> zone with <b>+ Zone</b>.</div>`;
+      return;
+    }
+    panel.innerHTML = trips.slice(0, 80).map((t) => `<div class="card">
+      <div class="row"><b>${t.deviceName}</b><span class="badge b-moving">+1 TRIP</span></div>
+      <div class="muted">${t.loadingZone} → ${t.crusherZone}</div>
+      <div class="muted">${fmtTime(t.loadedAt)} → ${fmtTime(t.unloadedAt)}</div>
+    </div>`).join('');
+  } else if (currentTab === 'zones') {
+    if (!zoneEntries.length) {
+      panel.innerHTML = `<div class="empty">No zones yet. Tap <b>+ Zone</b> to draw Loading, Crusher, or Boundary polygons.</div>`;
+      return;
+    }
+    panel.innerHTML = zoneEntries.map(([id, g]) => `<div class="card">
+      <div class="row"><b>${g.name}</b><button class="danger" onclick="delZone('${id}')">Delete</button></div>
+      <div class="muted">Type: ${g.type} · ${(g.points || []).length} points</div>
+    </div>`).join('');
+  } else if (currentTab === 'alerts') {
+    if (!alerts.length) {
+      panel.innerHTML = `<div class="empty">No alerts yet. Idle (&gt;10 min) and Out-of-Boundary alerts appear here with sound.</div>`;
+      return;
+    }
+    panel.innerHTML = `<button class="danger" onclick="clearAlerts()" style="width:100%;">Clear Alerts</button>` +
+      alerts.slice(0, 60).map((a) => `<div class="card">
+        <div class="row"><b>${(a.type || '').toUpperCase()}</b><span class="muted">${fmtTime(a.ts)}</span></div>
+        <div>${a.message}</div>
+      </div>`).join('');
+  } else if (currentTab === 'storage') {
+    panel.innerHTML = `
+      <div class="card">
+        <b>Firebase Storage (Permanent)</b>
+        <div class="muted">All tippers, routes, zones, trips & alerts are stored permanently in your Google Firebase database.</div>
+        <div class="btn-row" style="margin-top:4px;">
+          <button class="primary" onclick="downloadBackup()">Download Backup</button>
+          <label class="file-btn">Restore Backup<input type="file" accept=".json" style="display:none;" onchange="restoreBackup(event)" /></label>
+        </div>
+      </div>
+      <div class="card">
+        <b>Client APK Server URL</b>
+        <code style="font-size:11px;word-break:break-all;color:#38bdf8;">${DB_URL}</code>
+      </div>`;
+  }
+}
+
+window.focusDev = (id) => {
+  const d = devices[id];
+  if (d) { map.setView([d.lat, d.lon], 17); markers[id]?.openPopup(); }
+};
+
+window.renameDev = async (id) => {
+  const cur = devices[id]?.name || id;
+  const name = prompt('Enter Tipper / Driver name:', cur);
+  if (!name || !name.trim()) return;
+  await fbPut(`devices/${encodeURIComponent(id)}/name`, name.trim());
+  devices[id].name = name.trim();
+  updateMarker(devices[id]);
+  renderPanel();
+};
+
+window.exportKml = async (id) => {
+  const raw = await fbGet(`history/${encodeURIComponent(id)}`);
+  const pts = raw ? Object.values(raw).sort((a, b) => (a.ts || 0) - (b.ts || 0)) : [];
+  if (!pts.length) { showToast('No route data yet for ' + id); return; }
+  const coords = pts.map((p) => `${p.lon},${p.lat},0`).join(' ');
+  const name = (devices[id]?.name || id).replace(/[<>&]/g, '');
+  const kml = `<?xml version="1.0" encoding="UTF-8"?><kml xmlns="http://www.opengis.net/kml/2.2"><Document><name>${name}</name><Placemark><name>${name}</name><LineString><tessellate>1</tessellate><coordinates>${coords}</coordinates></LineString></Placemark></Document></kml>`;
+  const blob = new Blob([kml], { type: 'application/vnd.google-earth.kml+xml' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = `${id}.kml`;
+  a.click();
+};
+
+window.downloadBackup = async () => {
+  const data = await fbGet('') || {};
+  const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = 'tipper-firebase-backup.json';
+  a.click();
+};
+
+window.restoreBackup = async (ev) => {
+  const file = ev.target.files[0];
+  if (!file) return;
+  try {
+    const text = await file.text();
+    await fetch(`${DB_URL}/.json`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: text });
+    showToast('Backup restored!');
+    pollAll();
+  } catch (e) { showToast('Invalid JSON file'); }
+  ev.target.value = '';
+};
+
+function stopReplayTimer() {
+  if (replayTimer) { clearInterval(replayTimer); replayTimer = null; }
+  document.getElementById('btnReplayPlay').textContent = 'Play';
+}
+function updateReplayFrame(i) {
+  if (!replayPoints.length) return;
+  replayIndex = Math.max(0, Math.min(i, replayPoints.length - 1));
+  const pt = replayPoints[replayIndex];
+  document.getElementById('replaySlider').value = replayIndex;
+  document.getElementById('replayInfo').textContent = `${fmtTime(pt.ts)} · ${pt.speedKmh || 0} km/h (${replayIndex + 1}/${replayPoints.length})`;
+  if (replayMarker) replayMarker.setLatLng([pt.lat, pt.lon]);
+  else replayMarker = L.circleMarker([pt.lat, pt.lon], { radius: 8, color: '#fff', fillColor: '#38bdf8', fillOpacity: 1, weight: 2 }).addTo(map);
+}
+window.replayDev = async (id) => {
+  stopReplayTimer();
+  const raw = await fbGet(`history/${encodeURIComponent(id)}`);
+  const pts = raw ? Object.values(raw).sort((a, b) => (a.ts || 0) - (b.ts || 0)) : [];
+  if (replayLine) map.removeLayer(replayLine);
+  if (replayMarker) { map.removeLayer(replayMarker); replayMarker = null; }
+  if (!pts.length) { showToast('No history yet for ' + id); return; }
+  replayPoints = pts;
+  replayLine = L.polyline(pts.map((p) => [p.lat, p.lon]), { color: '#38bdf8', weight: 4 }).addTo(map);
+  map.fitBounds(replayLine.getBounds(), { padding: [30, 30] });
+  document.getElementById('replaySlider').max = pts.length - 1;
+  document.getElementById('replayBar').style.display = 'flex';
+  updateReplayFrame(0);
+};
+document.getElementById('replaySlider').oninput = (e) => { stopReplayTimer(); updateReplayFrame(parseInt(e.target.value, 10)); };
+document.getElementById('btnReplayPlay').onclick = () => {
+  if (replayTimer) { stopReplayTimer(); return; }
+  if (replayIndex >= replayPoints.length - 1) replayIndex = 0;
+  document.getElementById('btnReplayPlay').textContent = 'Pause';
+  const stepMs = parseInt(document.getElementById('replaySpeed').value, 10) || 250;
+  replayTimer = setInterval(() => {
+    if (replayIndex >= replayPoints.length - 1) { stopReplayTimer(); return; }
+    updateReplayFrame(replayIndex + 1);
+  }, stepMs);
+};
+document.getElementById('btnReplayClose').onclick = () => {
+  stopReplayTimer();
+  if (replayLine) { map.removeLayer(replayLine); replayLine = null; }
+  if (replayMarker) { map.removeLayer(replayMarker); replayMarker = null; }
+  document.getElementById('replayBar').style.display = 'none';
+};
+
+window.delZone = async (id) => {
+  await fbDelete(`geofences/${id}`);
+  delete geofences[id];
+  renderGeofences();
+  renderPanel();
+};
+window.clearAlerts = async () => {
+  await fbDelete('alerts');
+  alerts = [];
+  renderPanel();
+};
+
+document.querySelectorAll('.tabs button').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    document.querySelectorAll('.tabs button').forEach((b) => b.classList.remove('active'));
+    btn.classList.add('active');
+    currentTab = btn.dataset.tab;
+    renderPanel();
+  });
+});
+document.getElementById('btnSound').onclick = (e) => {
+  soundOn = !soundOn;
+  e.target.textContent = soundOn ? 'Sound: ON' : 'Sound: OFF';
+};
+document.getElementById('btnFit').onclick = () => {
+  const list = Object.values(devices || {});
+  if (!list.length) return;
+  map.fitBounds(L.latLngBounds(list.map((d) => [d.lat, d.lon])), { padding: [40, 40], maxZoom: 16 });
+};
+
+function stopDraw() {
+  drawing = false; drawPoints = [];
+  if (drawPreview) { map.removeLayer(drawPreview); drawPreview = null; }
+  document.getElementById('drawBar').style.display = 'none';
+  document.getElementById('ptCount').textContent = '0';
+}
+document.getElementById('btnDraw').onclick = () => { drawing = true; drawPoints = []; document.getElementById('drawBar').style.display = 'flex'; };
+document.getElementById('btnCancelZone').onclick = stopDraw;
+map.on('click', (e) => {
+  if (!drawing) return;
+  drawPoints.push([e.latlng.lat, e.latlng.lng]);
+  document.getElementById('ptCount').textContent = drawPoints.length;
+  if (drawPreview) map.removeLayer(drawPreview);
+  drawPreview = L.polygon(drawPoints, { color: '#f59e0b', fillOpacity: 0.25 }).addTo(map);
+});
+document.getElementById('btnSaveZone').onclick = async () => {
+  const name = document.getElementById('zoneName').value.trim();
+  const type = document.getElementById('zoneType').value;
+  if (!name || drawPoints.length < 3) { showToast('Enter name & tap 3+ points'); return; }
+  const id = 'z_' + Date.now();
+  const fence = { name, type, points: drawPoints };
+  await fbPut(`geofences/${id}`, fence);
+  geofences[id] = fence;
+  document.getElementById('zoneName').value = '';
+  stopDraw();
+  renderGeofences();
+  renderPanel();
+};
+
+async function pollAll() {
+  try {
+    const [dData, gData, tData, aData] = await Promise.all([
+      fbGet('devices'), fbGet('geofences'), fbGet('trips'), fbGet('alerts')
+    ]);
+    document.getElementById('connDot').classList.add('live');
+    geofences = gData || {};
+    trips = tData ? Object.values(tData).sort((a, b) => (b.unloadedAt || 0) - (a.unloadedAt || 0)) : [];
+    alerts = aData ? Object.values(aData).sort((a, b) => (b.ts || 0) - (a.ts || 0)) : [];
+    devices = dData || {};
+    renderGeofences();
+    Object.values(devices).forEach((d) => {
+      if (d && typeof d.lat === 'number' && typeof d.lon === 'number') {
+        checkZonesAndAlerts(d);
+        updateMarker(d);
+      }
+    });
+    if (!fittedOnce && Object.keys(devices).length > 0) {
+      fittedOnce = true;
+      map.fitBounds(L.latLngBounds(Object.values(devices).map((d) => [d.lat, d.lon])), { padding: [40, 40], maxZoom: 16 });
+    }
+    renderPanel();
+  } catch (e) {
+    document.getElementById('connDot').classList.remove('live');
+  }
+}
+
+pollAll();
+setInterval(pollAll, 3000);
+</script>
+</body>
+</html>
